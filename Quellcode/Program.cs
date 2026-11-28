@@ -31,16 +31,36 @@ namespace WindowGrid
                 return Demo.RunScreenshots(dir) ? 0 : 1;
             }
 
-            bool created;
-            using (Mutex mutex = new Mutex(true, "WindowGrid_Modern_SingleInstance", out created))
+            bool afterUpdate = Array.Exists(args, a => string.Equals(a, "--nach-update", StringComparison.OrdinalIgnoreCase));
+            // ab 1.68 folgt die Versuchskennung (32 Hex-Zeichen): nur das Ergebnis genau dieses Versuchs lesen
+            int at = Array.FindIndex(args, a => string.Equals(a, "--nach-update", StringComparison.OrdinalIgnoreCase));
+            if (at >= 0 && at + 1 < args.Length && Updater.IsAttemptId(args[at + 1])) UpdateAttempt = args[at + 1];
+            InstallNow = Array.Exists(args, a => string.Equals(a, "--aktualisieren", StringComparison.OrdinalIgnoreCase));
+            bool restart = afterUpdate || InstallNow || Array.Exists(args, a => string.Equals(a, "/neustart", StringComparison.OrdinalIgnoreCase));
+
+            // Einzelinstanz-Sperre. Hält eine Instanz mit Administratorrechten sie noch (z. B. kurz vor ihrem Ende nach
+            // „--aktualisieren“), darf eine normale Instanz sie nicht öffnen (UnauthorizedAccessException).
+            // Bei einem Neustart dann bis zu 10 s warten, bis die alte Instanz beendet ist; sonst nicht starten.
+            bool created = false;
+            Mutex mutex = null;
+            DateTime until = DateTime.UtcNow.AddSeconds(10);
+            while (true)
             {
-                // Neustart mit Adminrechten: warten, bis sich die alte Instanz beendet hat
-                bool afterUpdate = Array.Exists(args, a => string.Equals(a, "--nach-update", StringComparison.OrdinalIgnoreCase));
-                // ab 1.68 folgt die Versuchskennung (32 Hex-Zeichen): nur das Ergebnis genau dieses Versuchs lesen
-                int at = Array.FindIndex(args, a => string.Equals(a, "--nach-update", StringComparison.OrdinalIgnoreCase));
-                if (at >= 0 && at + 1 < args.Length && Updater.IsAttemptId(args[at + 1])) UpdateAttempt = args[at + 1];
-                InstallNow = Array.Exists(args, a => string.Equals(a, "--aktualisieren", StringComparison.OrdinalIgnoreCase));
-                bool restart = afterUpdate || InstallNow || Array.Exists(args, a => string.Equals(a, "/neustart", StringComparison.OrdinalIgnoreCase));
+                try { mutex = new Mutex(true, "WindowGrid_Modern_SingleInstance", out created); break; }
+                catch (UnauthorizedAccessException)
+                {
+                    if (!restart || DateTime.UtcNow >= until) break;
+                    Thread.Sleep(200);
+                }
+            }
+            if (mutex == null)
+            {
+                if (restart) Log.Write("Start", "WindowGrid wurde nicht gestartet, weil die alte Instanz mit Administratorrechten noch läuft.");
+                return 0;
+            }
+            using (mutex)
+            {
+                // Neustart: warten, bis sich die alte Instanz beendet hat
                 if (!created && restart)
                 {
                     try { created = mutex.WaitOne(10000); }
