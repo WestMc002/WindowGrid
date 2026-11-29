@@ -510,12 +510,15 @@ namespace WindowGrid
                 return "Im Projektordner (mit Erstellen.bat) wird nicht automatisch aktualisiert – dort entsteht die EXE beim Erstellen.";
             // mit Administratorrechten nur aktualisieren, wenn es auf diesem System keine normalen Rechte gibt (dann über
             // den geschützten Arbeitsordner unter ProgramData); sonst mit normalen Rechten neu starten (RestartUnelevated)
-            if (Autostart.IsElevated && !AlwaysElevated) return ElevatedText;
+            if (Autostart.IsElevated && !AlwaysElevated) return ShellIsOtherUser ? OtherUserText : ElevatedText;
             if (PendingRestore() != null) return PendingText;
             return null;
         }
 
         private const string ElevatedText = "WindowGrid läuft gerade mit Administratorrechten. Bitte WindowGrid normal starten und dann aktualisieren.";
+
+        private const string OtherUserText = "WindowGrid läuft mit den Administratorrechten eines anderen Benutzerkontos als die Windows-Oberfläche. " +
+            "Bitte WindowGrid in diesem Benutzerkonto normal starten und dann aktualisieren.";
 
         /// <summary>
         /// Steht dem Update nur im Weg, dass WindowGrid mit Administratorrechten läuft? Dann startet es sich mit normalen
@@ -529,70 +532,231 @@ namespace WindowGrid
         }
 
         /// <summary>
-        /// WindowGrid mit normalen Rechten neu starten („--aktualisieren“): mit dem Benutzerkonto der Windows-Oberfläche
-        /// (Token des Explorers, CreateProcessWithTokenW), nicht mit den eigenen Administratorrechten. Läuft auch die
-        /// Oberfläche erhöht (Benutzerkontensteuerung aus), wird nichts gestartet. Der Aufrufer beendet sich danach;
-        /// die neue Instanz wartet auf die Einzelinstanz-Sperre und installiert dann ohne weitere Rückfrage.
+        /// WindowGrid mit normalen Rechten neu starten („--aktualisieren &lt;ID&gt; &lt;Startzeit&gt; [/tray]“): Der Explorer
+        /// der Windows-Oberfläche startet das Programm wie bei einem Doppelklick (IShellDispatch2.ShellExecute über das
+        /// Desktop-Fenster). Kein Kopieren oder Verwenden fremder Token (bis 1.73 DuplicateTokenEx/CreateProcessWithTokenW –
+        /// dieses Muster lösten Virenscanner bei einem anderen Programm als Fehlalarm aus; Vorgabe vom 29.11.2026).
+        /// Gestartet wird nur, wenn die Oberfläche mit normalen Rechten im eigenen Benutzerkonto läuft. Danach wartet diese
+        /// Instanz höchstens 10 s, bis die neue läuft; erst dann meldet sie Erfolg, und der Aufrufer beendet sich. Die neue
+        /// Instanz wartet auf das bestätigte Ende dieser Instanz (WaitForOldInstance) und die Einzelinstanz-Sperre und
+        /// installiert dann ohne weitere Rückfrage.
         /// </summary>
         public static bool RestartUnelevated(bool tray)
         {
-            IntPtr token = IntPtr.Zero;
             try
             {
-                token = ShellToken();
-                if (token == IntPtr.Zero) return false;
-                string exe = Application.ExecutablePath;
-                string cmd = "\"" + exe + "\" --aktualisieren" + (tray ? " /tray" : "");
-                StartupInfo si = new StartupInfo();
-                si.cb = Marshal.SizeOf(typeof(StartupInfo));
-                ProcessInfo pi;
-                if (!CreateProcessWithTokenW(token, 0, exe, cmd, 0, IntPtr.Zero, Path.GetDirectoryName(exe), ref si, out pi))
+                bool otherUser;
+                if (!ShellIsNormal(out otherUser))
                 {
-                    Log.Write("Update", "Neustart mit normalen Rechten nicht möglich (Fehler " + Marshal.GetLastWin32Error() + ").");
+                    Log.Write("Update", otherUser
+                        ? "Kein Neustart mit normalen Rechten – die Windows-Oberfläche gehört einem anderen Benutzerkonto."
+                        : "Kein Neustart mit normalen Rechten – die Windows-Oberfläche läuft nicht nachweislich mit normalen Rechten.");
                     return false;
                 }
-                CloseHandle(pi.hThread);
-                CloseHandle(pi.hProcess);
-                Log.Write("Update", "Mit normalen Rechten neu gestartet, um das Update zu installieren.");
-                return true;
+                long start = OwnStartTime();
+                if (start <= 0)
+                {
+                    Log.Write("Update", "Kein Neustart mit normalen Rechten – die Startzeit dieser Instanz ist nicht lesbar.");
+                    return false;
+                }
+                string exe = Application.ExecutablePath;
+                int self = Process.GetCurrentProcess().Id;
+                string args = "--aktualisieren " + self.ToString(CultureInfo.InvariantCulture) + " " +
+                              start.ToString(CultureInfo.InvariantCulture) + (tray ? " /tray" : "");
+                DateTime requested = DateTime.Now.AddSeconds(-1);
+                ShellExecuteAsDesktop(exe, args, Path.GetDirectoryName(exe));
+                // Rückmeldung abwarten: läuft eine neue Instanz derselben EXE?
+                Stopwatch timer = Stopwatch.StartNew();
+                while (timer.ElapsedMilliseconds < 10000)
+                {
+                    if (NewInstanceRunning(exe, self, requested))
+                    {
+                        Log.Write("Update", "Mit normalen Rechten neu gestartet, um das Update zu installieren.");
+                        return true;
+                    }
+                    Thread.Sleep(200);
+                }
+                Log.Write("Update", "Neustart mit normalen Rechten nicht bestätigt – keine neue Instanz innerhalb von 10 Sekunden.");
+                return false;
             }
             catch (Exception ex) { Log.Write("Update", ex); return false; }
-            finally
+        }
+
+        /// <summary>Läuft eine andere, nach requested gestartete Instanz derselben EXE?</summary>
+        private static bool NewInstanceRunning(string exe, int self, DateTime requested)
+        {
+            foreach (Process p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe)))
             {
-                if (token != IntPtr.Zero) CloseHandle(token);
+                try
+                {
+                    if (p.Id == self || p.HasExited) continue;
+                    if (p.StartTime < requested) continue;
+                    if (string.Equals(p.MainModule.FileName, exe, StringComparison.OrdinalIgnoreCase)) return true;
+                }
+                catch { }
+                finally { p.Dispose(); }
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Programm über den Explorer der Windows-Oberfläche starten (läuft dann mit dessen Rechten, also normal):
+        /// ShellWindows → Desktop-Fenster → IShellBrowser → aktive Ansicht → Hintergrund-Objekt → Application
+        /// (IShellDispatch2) → ShellExecute. Läuft auf einem eigenen STA-Thread, egal von wo aus aufgerufen.
+        /// </summary>
+        private static void ShellExecuteAsDesktop(string file, string args, string dir)
+        {
+            Exception error = null;
+            Thread t = new Thread(delegate ()
+            {
+                try { ShellExecuteAsDesktopSta(file, args, dir); }
+                catch (Exception ex) { error = ex; }
+            });
+            t.SetApartmentState(ApartmentState.STA);
+            t.IsBackground = true;
+            t.Start();
+            if (!t.Join(15000)) throw new TimeoutException("Der Explorer hat den Start nicht rechtzeitig angenommen.");
+            if (error != null) throw error;
+        }
+
+        private static void ShellExecuteAsDesktopSta(string file, string args, string dir)
+        {
+            object windows = Activator.CreateInstance(Type.GetTypeFromCLSID(new Guid("9BA05972-F6A8-11CF-A442-00A0C90A8F39"))); // ShellWindows
+            try
+            {
+                object loc = 0x0000; // CSIDL_DESKTOP
+                object root = null;  // VT_EMPTY
+                int hwnd;
+                object desktop = ((IShellWindows)windows).FindWindowSW(ref loc, ref root, 8 /* SWC_DESKTOP */, out hwnd, 1 /* SWFO_NEEDDISPATCH */);
+                if (desktop == null) throw new InvalidOperationException("Desktop der Windows-Oberfläche nicht gefunden.");
+                Guid sidBrowser = new Guid("4C96BE40-915C-11CF-99D3-00AA004AE837"); // SID_STopLevelBrowser
+                Guid iidBrowser = typeof(IShellBrowser).GUID;
+                object browserObj = ((IServiceProvider)desktop).QueryService(ref sidBrowser, ref iidBrowser);
+                IShellView view;
+                ((IShellBrowser)browserObj).QueryActiveShellView(out view);
+                Guid iidDispatch = new Guid("00020400-0000-0000-C000-000000000046"); // IDispatch
+                object background;
+                view.GetItemObject(0 /* SVGIO_BACKGROUND */, ref iidDispatch, out background);
+                // IShellFolderViewDual.Application → IShellDispatch2.ShellExecute (spätes Binden über IDispatch, ohne „dynamic“)
+                object shell = background.GetType().InvokeMember("Application", System.Reflection.BindingFlags.GetProperty, null, background, null);
+                shell.GetType().InvokeMember("ShellExecute", System.Reflection.BindingFlags.InvokeMethod, null, shell,
+                    new object[] { file, args, dir, "open", 1 /* SW_SHOWNORMAL */ });
+            }
+            finally { Marshal.FinalReleaseComObject(windows); }
+        }
+
+        [ComImport, Guid("85CB6900-4D95-11CF-960C-0080C7F4EE85"), InterfaceType(ComInterfaceType.InterfaceIsIDispatch)]
+        private interface IShellWindows
+        {
+            [DispId(0x60020008)]
+            [return: MarshalAs(UnmanagedType.IDispatch)]
+            object FindWindowSW(ref object pvarLoc, ref object pvarLocRoot, int swClass, out int phwnd, int swfwOptions);
+        }
+
+        [ComImport, Guid("6D5140C1-7436-11CE-8034-00AA006009FA"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IServiceProvider
+        {
+            [return: MarshalAs(UnmanagedType.IUnknown)]
+            object QueryService(ref Guid guidService, ref Guid riid);
+        }
+
+        [ComImport, Guid("000214E2-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IShellBrowser
+        {
+            void GetWindow(out IntPtr hwnd);                          // IOleWindow
+            void ContextSensitiveHelp(bool enter);
+            void InsertMenusSB(IntPtr a, IntPtr b);
+            void SetMenuSB(IntPtr a, IntPtr b, IntPtr c);
+            void RemoveMenusSB(IntPtr a);
+            void SetStatusTextSB(IntPtr a);
+            void EnableModelessSB(bool a);
+            void TranslateAcceleratorSB(IntPtr a, short b);
+            void BrowseObject(IntPtr a, uint b);
+            void GetViewStateStream(uint a, out IntPtr b);
+            void GetControlWindow(uint a, out IntPtr b);
+            void SendControlMsg(uint a, uint b, IntPtr c, IntPtr d, out IntPtr e);
+            void QueryActiveShellView(out IShellView view);
+        }
+
+        [ComImport, Guid("000214E3-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+        private interface IShellView
+        {
+            void GetWindow(out IntPtr hwnd);                          // IOleWindow
+            void ContextSensitiveHelp(bool enter);
+            void TranslateAccelerator(IntPtr a);
+            void EnableModeless(bool a);
+            void UIActivate(uint a);
+            void Refresh();
+            void CreateViewWindow(IntPtr a, IntPtr b, IntPtr c, IntPtr d, out IntPtr e);
+            void DestroyViewWindow();
+            void GetCurrentInfo(IntPtr a);
+            void AddPropertySheetPages(uint a, IntPtr b, IntPtr c);
+            void SaveViewState();
+            void SelectItem(IntPtr a, uint b);
+            void GetItemObject(uint uItem, ref Guid riid, [MarshalAs(UnmanagedType.IDispatch)] out object ppv);
+        }
+
+        /// <summary>
+        /// Gehört die Windows-Oberfläche (mit normalen Rechten) einem anderen Benutzerkonto als WindowGrid? Dann weder
+        /// Neustart über sie noch „keine normalen Rechte“ annehmen.
+        /// </summary>
+        private static bool ShellIsOtherUser
+        {
+            get
+            {
+                if (!Autostart.IsElevated) return false;
+                bool otherUser;
+                ShellIsNormal(out otherUser);
+                return otherUser;
             }
         }
 
         /// <summary>
-        /// Primäres Token der Windows-Oberfläche (Explorer) mit normalen Rechten, sonst IntPtr.Zero (keine Oberfläche,
-        /// kein Zugriff oder die Oberfläche läuft selbst erhöht). Der Aufrufer gibt es mit CloseHandle frei.
+        /// Läuft die Windows-Oberfläche (Explorer) mit normalen Rechten im eigenen Benutzerkonto? Das Token wird nur gelesen
+        /// (TOKEN_QUERY: Erhöhung und Benutzer-SID), nicht kopiert oder verwendet. otherUser = true, wenn sie zu einem
+        /// anderen Benutzerkonto gehört; eine nicht lesbare SID gilt ebenso als anderes Konto. Im Zweifel false.
         /// </summary>
-        private static IntPtr ShellToken()
+        private static bool ShellIsNormal(out bool otherUser)
         {
-            IntPtr proc = IntPtr.Zero, shellToken = IntPtr.Zero, token = IntPtr.Zero;
+            otherUser = false;
+            IntPtr proc = IntPtr.Zero, token = IntPtr.Zero, buffer = IntPtr.Zero;
             try
             {
                 IntPtr shell = GetShellWindow();
-                if (shell == IntPtr.Zero) return IntPtr.Zero;
+                if (shell == IntPtr.Zero) return false;
                 uint pid;
                 GetWindowThreadProcessId(shell, out pid);
-                if (pid == 0) return IntPtr.Zero;
+                if (pid == 0) return false;
                 proc = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
-                if (proc == IntPtr.Zero) return IntPtr.Zero;
-                if (!OpenProcessToken(proc, 0x0002, out shellToken)) return IntPtr.Zero; // TOKEN_DUPLICATE
-                // TOKEN_QUERY | TOKEN_ASSIGN_PRIMARY | TOKEN_DUPLICATE | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID
-                if (!DuplicateTokenEx(shellToken, 0x018B, IntPtr.Zero, 2, 1, out token)) { token = IntPtr.Zero; return IntPtr.Zero; }
+                if (proc == IntPtr.Zero) return false;
+                if (!OpenProcessToken(proc, 0x0008, out token)) { token = IntPtr.Zero; return false; } // TOKEN_QUERY
                 int elevated, len;
-                if (!GetTokenInformation(token, 20, out elevated, 4, out len) || elevated != 0) return IntPtr.Zero; // TokenElevation
-                IntPtr result = token;
-                token = IntPtr.Zero;
-                return result;
+                if (!GetTokenInformation(token, 20, out elevated, 4, out len) || elevated != 0) return false; // TokenElevation
+                // Benutzer-SID der Oberfläche (TokenUser) mit dem eigenen Konto vergleichen
+                bool same = false;
+                try
+                {
+                    GetTokenInformation(token, 1, IntPtr.Zero, 0, out len);
+                    if (len > 0 && len < 4096)
+                    {
+                        buffer = Marshal.AllocHGlobal(len);
+                        if (GetTokenInformation(token, 1, buffer, len, out len))
+                        {
+                            System.Security.Principal.SecurityIdentifier shellSid = new System.Security.Principal.SecurityIdentifier(Marshal.ReadIntPtr(buffer));
+                            using (System.Security.Principal.WindowsIdentity me = System.Security.Principal.WindowsIdentity.GetCurrent())
+                                same = me.User != null && shellSid.Equals(me.User);
+                        }
+                    }
+                }
+                catch { same = false; }
+                if (!same) { otherUser = true; return false; }
+                return true;
             }
-            catch { return IntPtr.Zero; }
+            catch { return false; }
             finally
             {
+                if (buffer != IntPtr.Zero) Marshal.FreeHGlobal(buffer);
                 if (token != IntPtr.Zero) CloseHandle(token);
-                if (shellToken != IntPtr.Zero) CloseHandle(shellToken);
                 if (proc != IntPtr.Zero) CloseHandle(proc);
             }
         }
@@ -601,36 +765,107 @@ namespace WindowGrid
         /// Läuft WindowGrid mit Administratorrechten auf einem System ohne normale Rechte (Benutzerkontensteuerung aus
         /// oder eingebautes Konto „Administrator“, z. B. auf Windows Server)? Dann gibt es keinen Neustart mit normalen
         /// Rechten; das Update läuft mit Administratorrechten, aber immer über den geschützten Arbeitsordner unter
-        /// %ProgramData% (Abweichung „ohne normale Rechte“). Erkennung: Die Windows-Oberfläche liefert kein Token mit
-        /// normalen Rechten. Ohne Oberfläche (z. B. kein Explorer) gilt das ebenso, weil dann niemand normal starten kann.
+        /// %ProgramData% (Abweichung „ohne normale Rechte“). Nur bei eindeutig erkanntem Systemzustand:
+        /// Benutzerkontensteuerung aus (EnableLUA = 0) oder eingebautes Konto „Administrator“ (RID 500) ohne Filter
+        /// (FilterAdministratorToken = 0 oder nicht gesetzt, z. B. Windows Server). Ein fehlendes oder nicht lesbares
+        /// Token der Oberfläche allein reicht nicht – dann bleibt es bei „bitte normal starten“. Liefert die Oberfläche
+        /// ein normales Token, wird ohnehin neu gestartet; gehört sie einem anderen Konto, gilt das nicht als
+        /// „keine normalen Rechte“.
         /// </summary>
         public static bool AlwaysElevated
         {
             get
             {
                 if (!Autostart.IsElevated) return false;
-                IntPtr token = ShellToken();
-                if (token == IntPtr.Zero) return true;
-                CloseHandle(token);
-                return false;
+                bool otherUser;
+                if (ShellIsNormal(out otherUser)) return false;
+                // Oberfläche eines anderen Kontos: es kann normale Rechte geben, nur nicht über diese Oberfläche
+                if (otherUser) return false;
+                return NoUnelevatedRights();
             }
         }
 
-        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-        private struct StartupInfo
+        /// <summary>Gibt es auf diesem System nachweislich keine normalen Rechte für das aktuelle Konto? Im Zweifel false.</summary>
+        private static bool NoUnelevatedRights()
         {
-            public int cb;
-            public string lpReserved, lpDesktop, lpTitle;
-            public int dwX, dwY, dwXSize, dwYSize, dwXCountChars, dwYCountChars, dwFillAttribute, dwFlags;
-            public short wShowWindow, cbReserved2;
-            public IntPtr lpReserved2, hStdInput, hStdOutput, hStdError;
+            try
+            {
+                using (Microsoft.Win32.RegistryKey key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"))
+                {
+                    if (key == null) return false;
+                    object lua = key.GetValue("EnableLUA");
+                    if (lua is int && (int)lua == 0) return true; // Benutzerkontensteuerung aus
+                    if (!(lua is int)) return false;              // unklar
+                    using (System.Security.Principal.WindowsIdentity id = System.Security.Principal.WindowsIdentity.GetCurrent())
+                    {
+                        System.Security.Principal.SecurityIdentifier sid = id.User;
+                        // eingebautes Konto „Administrator“: Konto-SID (S-1-5-21-…) mit RID 500
+                        bool builtin = sid != null && sid.IsAccountSid() && sid.Value.EndsWith("-500", StringComparison.Ordinal);
+                        if (!builtin) return false;
+                        object filter = key.GetValue("FilterAdministratorToken");
+                        if (filter == null) return true;          // Standard: kein Filter
+                        return filter is int && (int)filter == 0;
+                    }
+                }
+            }
+            catch { return false; }
         }
 
-        [StructLayout(LayoutKind.Sequential)]
-        private struct ProcessInfo
+        /// <summary>Startzeit der eigenen Instanz als FILETIME (UTC), wie GetProcessTimes sie liefert; 0 = unbekannt.</summary>
+        private static long OwnStartTime()
         {
-            public IntPtr hProcess, hThread;
-            public int dwProcessId, dwThreadId;
+            try
+            {
+                long creation, exit, kernel, user;
+                using (Process p = Process.GetCurrentProcess())
+                    if (GetProcessTimes(p.Handle, out creation, out exit, out kernel, out user)) return creation;
+            }
+            catch { }
+            return 0;
+        }
+
+        /// <summary>
+        /// „--aktualisieren“: auf das bestätigte Ende der alten Instanz (Prozess-ID plus Startzeit) warten, höchstens
+        /// timeoutMs. true = beendet (kein Prozess mehr mit dieser ID, oder die ID gehört inzwischen einem Prozess mit
+        /// anderer Startzeit); false = läuft noch, Angaben fehlen oder nicht prüfbar – dann nicht installieren.
+        /// </summary>
+        public static bool WaitForOldInstance(int pid, long startTime, int timeoutMs)
+        {
+            if (pid <= 0 || startTime <= 0) return false;
+            DateTime until = DateTime.UtcNow.AddMilliseconds(timeoutMs);
+            while (true)
+            {
+                IntPtr h = OpenProcess(0x00101000, false, (uint)pid); // SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION
+                if (h == IntPtr.Zero)
+                {
+                    int err = Marshal.GetLastWin32Error();
+                    if (err == 87) return true; // ERROR_INVALID_PARAMETER: kein Prozess mit dieser ID mehr
+                    // anderer Fehler (z. B. kein Zugriff): nur ein sicher fehlender Prozess gilt als beendet
+                    try
+                    {
+                        bool found = false;
+                        foreach (Process p in Process.GetProcesses())
+                        {
+                            if (p.Id == pid) found = true;
+                            p.Dispose();
+                        }
+                        if (!found) return true;
+                    }
+                    catch { }
+                    if (DateTime.UtcNow >= until) return false;
+                    Thread.Sleep(250);
+                    continue;
+                }
+                try
+                {
+                    long creation, exit, kernel, user;
+                    if (!GetProcessTimes(h, out creation, out exit, out kernel, out user)) return false;
+                    if (creation != startTime) return true; // ID neu vergeben: die alte Instanz ist beendet
+                    int left = (int)Math.Max(0, (until - DateTime.UtcNow).TotalMilliseconds);
+                    return WaitForSingleObject(h, (uint)left) == 0; // WAIT_OBJECT_0: beendet
+                }
+                finally { CloseHandle(h); }
+            }
         }
 
         [DllImport("user32.dll")] private static extern IntPtr GetShellWindow();
@@ -639,12 +874,12 @@ namespace WindowGrid
         [DllImport("kernel32.dll")] private static extern bool CloseHandle(IntPtr handle);
         [DllImport("advapi32.dll", SetLastError = true)] private static extern bool OpenProcessToken(IntPtr process, uint access, out IntPtr token);
         [DllImport("advapi32.dll", SetLastError = true)]
-        private static extern bool DuplicateTokenEx(IntPtr existing, uint access, IntPtr attributes, int level, int type, out IntPtr token);
-        [DllImport("advapi32.dll", SetLastError = true)]
         private static extern bool GetTokenInformation(IntPtr token, int infoClass, out int info, int length, out int returned);
-        [DllImport("advapi32.dll", SetLastError = true, CharSet = CharSet.Unicode)]
-        private static extern bool CreateProcessWithTokenW(IntPtr token, int logonFlags, string application, string commandLine,
-            int creationFlags, IntPtr environment, string currentDirectory, ref StartupInfo startup, out ProcessInfo info);
+        [DllImport("advapi32.dll", SetLastError = true)]
+        private static extern bool GetTokenInformation(IntPtr token, int infoClass, IntPtr info, int length, out int returned);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetProcessTimes(IntPtr process, out long creation, out long exit, out long kernel, out long user);
+        [DllImport("kernel32.dll", SetLastError = true)] private static extern uint WaitForSingleObject(IntPtr handle, uint ms);
 
         /// <summary>Läuft die EXE im Projektordner (Erstellen.bat daneben)? Dort entsteht sie beim Bauen.</summary>
         private static bool InProjectFolder
@@ -1034,11 +1269,14 @@ namespace WindowGrid
 
         private static void CleanupLocked()
         {
-            if (!Directory.Exists(Folder)) return;
+            // automatisches Löschen im Temp-Ordner nie mit Administratorrechten und nur auf lokalen Pfaden ohne Umleitung
+            // (kein Netzwerk, kein subst, keine Verknüpfung oder Junction im Pfad)
+            if (Autostart.IsElevated) return;
+            if (!Directory.Exists(Folder) || !SafeIo.IsLocalUnredirected(Folder)) return;
             foreach (string dir in PendingDirs())
             {
                 if (!dir.StartsWith(Folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) continue;
-                if ((new DirectoryInfo(dir).Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                if (!SafeIo.IsLocalUnredirected(dir)) continue;
                 if (!NothingToRestore(dir)) continue;
                 try
                 {
@@ -1071,10 +1309,11 @@ namespace WindowGrid
             try
             {
                 string marker = Path.Combine(dir, PendingMarker);
-                string[] markerLines = SafeIo.ReadLines(marker, 4096); // ein Öffnen, Grenze beim Lesen
-                if (markerLines == null) return MarkerKind.Unknown;
+                // ein Öffnen, Grenze beim Lesen durchgesetzt
+                string[] raw = SafeIo.ReadLines(marker, 4096);
+                if (raw == null) return MarkerKind.Unknown;
                 List<string> lines = new List<string>();
-                foreach (string l in markerLines)
+                foreach (string l in raw)
                 {
                     string t = l.Trim().TrimStart('\uFEFF');
                     if (t.Length > 0) lines.Add(t);
@@ -1108,9 +1347,8 @@ namespace WindowGrid
             if (kind == MarkerKind.Unknown) return false;
             string journal = Path.Combine(dir, "Wiederherstellung.txt");
             if (!File.Exists(journal)) return false;
-            string[] lines = SafeIo.ReadLines(journal, 64 * 1024); // ein Öffnen, Grenze beim Lesen
-            if (lines == null) return false;
-            if (lines.Length < 2 || !(lines[0].StartsWith("WindowGrid ", StringComparison.Ordinal) || lines[0].StartsWith("WindowGrid-Update ", StringComparison.Ordinal)) ||
+            string[] lines = SafeIo.ReadLines(journal, 64 * 1024); // ein Öffnen, Grenze beim Lesen durchgesetzt
+            if (lines == null || lines.Length < 2 || !(lines[0].StartsWith("WindowGrid ", StringComparison.Ordinal) || lines[0].StartsWith("WindowGrid-Update ", StringComparison.Ordinal)) ||
                 !lines[0].EndsWith(" - Wiederherstellungsjournal", StringComparison.Ordinal)) return false;
             bool format2 = kind == MarkerKind.Format2;
             bool formatReady = !format2 && Array.IndexOf(lines, "Bereit") >= 0;
@@ -1366,19 +1604,27 @@ namespace WindowGrid
         /// </summary>
         private static void CleanOldAttempts()
         {
+            // wie CleanupLocked: nie mit Administratorrechten, nur lokal und ohne Umleitung (Ordner und jeder Unterordner)
+            if (Autostart.IsElevated) return;
             try
             {
+                if (!Directory.Exists(Folder) || !SafeIo.IsLocalUnredirected(Folder)) return;
                 foreach (string dir in Directory.GetDirectories(Folder))
                 {
                     DirectoryInfo di = new DirectoryInfo(dir);
-                    if ((di.Attributes & FileAttributes.ReparsePoint) != 0) continue;
+                    if (!SafeIo.IsLocalUnredirected(dir)) continue;
                     if (File.Exists(Path.Combine(dir, PendingMarker))) continue; // Wiederherstellung offen: nie automatisch löschen
                     if (di.LastWriteTimeUtc < DateTime.UtcNow.AddDays(-1)) try { di.Delete(true); } catch { }
                 }
                 foreach (string pattern in new string[] { "Reparatur-Skript-*.txt", TargetId + "-*.start", TargetId + "-*.bereit",
                     TargetId + "-*.freigabe", TargetId + "-*.empfangen", TargetId + "-*.tmp", "Update-" + TargetId + "-*.log" })
                     foreach (string f in Directory.GetFiles(Folder, pattern))
-                        try { if (File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-1)) File.Delete(f); } catch { }
+                        try
+                        {
+                            if ((File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0) continue;
+                            if (File.GetLastWriteTimeUtc(f) < DateTime.UtcNow.AddDays(-1)) File.Delete(f);
+                        }
+                        catch { }
             }
             catch { }
         }
@@ -2157,6 +2403,22 @@ $haveLock = $false
 $lock = $null
 $workTrusted = $false
 $target = Split-Path $Exe -Parent
+# Textdatei mit einem einzigen Oeffnen lesen, Grenze beim Lesen durchgesetzt; $null, wenn groesser als $max Bytes
+function Read-LinesLimited([string]$p, [int]$max) {
+  $fs = [System.IO.File]::Open($p, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+  try {
+    $b = New-Object byte[] ($max + 1)
+    $n = 0
+    while ($n -lt $b.Length) { $k = $fs.Read($b, $n, $b.Length - $n); if ($k -le 0) { break }; $n += $k }
+  } finally { $fs.Dispose() }
+  if ($n -gt $max) { return $null }
+  $r = New-Object System.IO.StreamReader((New-Object System.IO.MemoryStream($b, 0, $n)), [System.Text.Encoding]::UTF8, $true)
+  try { $t = $r.ReadToEnd() } finally { $r.Dispose() }
+  $l = New-Object System.Collections.Generic.List[string]
+  foreach ($x in $t.Split([char]10)) { $l.Add($x.TrimEnd([char]13)) }
+  if ($l.Count -gt 0 -and $l[$l.Count - 1].Length -eq 0) { $l.RemoveAt($l.Count - 1) }
+  return ,$l.ToArray()
+}
 try {
   $deadline = (Get-Date).AddSeconds(60)
   while ((Test-OldInstance) -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
@@ -2234,9 +2496,10 @@ try {
   $noRestart = $true
   $markerFile = Join-Path $Work 'Wiederherstellung-offen'
   Assert-Protected $markerFile
-  if ((Get-Item -LiteralPath $markerFile).Length -gt 4096) { throw 'Der Status ist zu gross.' }
+  $mraw = Read-LinesLimited $markerFile 4096
+  if ($null -eq $mraw) { throw 'Der Status ist zu gross.' }
   $altDir = Join-Path $Work 'Alt'
-  $mlines = @([System.IO.File]::ReadAllLines($markerFile) | ForEach-Object { $_.Trim().TrimStart([char]0xFEFF) } | Where-Object { $_.Length -gt 0 })
+  $mlines = @($mraw | ForEach-Object { $_.Trim().TrimStart([char]0xFEFF) } | Where-Object { $_.Length -gt 0 })
   if ($mlines.Count -eq 2 -and $mlines[0] -ceq 'Journalformat 2' -and $mlines[1] -eq $altDir) { $format2 = $true }
   elseif ($mlines.Count -eq 1 -and $mlines[0] -eq $altDir) { $format2 = $false }
   else { throw 'Der Status ist nicht lesbar.' }
@@ -2244,10 +2507,10 @@ try {
   $keywords = '^(Bereit$|Journalformat 2$|Geplant |Vorher |Ersetzt )'
   if (-not (Test-Path -LiteralPath $journal -PathType Leaf)) { throw 'Das Wiederherstellungsjournal fehlt.' }
   Assert-Protected $journal
-  if ((Get-Item -LiteralPath $journal).Length -gt 65536) { throw 'Das Wiederherstellungsjournal ist zu gross.' }
   if (Test-Path -LiteralPath $altDir) { Assert-Protected $altDir }
   $workTrusted = $true
-  $lines = [System.IO.File]::ReadAllLines($journal)
+  $lines = Read-LinesLimited $journal 65536
+  if ($null -eq $lines) { throw 'Das Wiederherstellungsjournal ist zu gross.' }
   if ($lines.Count -lt 2 -or -not ($lines[0].StartsWith('WindowGrid ') -or $lines[0].StartsWith('WindowGrid-Update ')) -or -not $lines[0].EndsWith(' - Wiederherstellungsjournal')) { throw 'Das Journal ist nicht lesbar.' }
   $format155 = (-not $format2) -and ($lines -ccontains 'Bereit')
   $withHash = $format2 -or $format155

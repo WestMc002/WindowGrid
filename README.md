@@ -39,7 +39,7 @@ The program interface is in German.
 - **All keys freely assignable**
 - Works on **multiple monitors** and with **per-monitor DPI scaling**
 - **Tray icon** with a Windows 11 style menu, light/dark mode and Windows accent color
-- **Autostart** without administrator rights; when you drag a window of an elevated program, WindowGrid offers to restart once with administrator rights
+- **Autostart** without administrator rights; when you drag a window of an elevated program, WindowGrid offers to restart with administrator rights each time, or use “Restart with administrator rights” in the tray menu
 - **Updates:** checks GitHub for a new version shortly after every start and updates itself with one click or, optionally, automatically when idle (updates are signed and only installed with a valid signature) – settings are kept
 - **Export/import** of the settings, e.g. for a second PC
 - **No installation:** extract and start – settings are stored in `%LOCALAPPDATA%\WindowGrid\WindowGrid.ini`
@@ -85,7 +85,7 @@ Fenster beim Ziehen per Raster anordnen – ein moderner Nachbau der bekannten W
 - **Alle Tasten frei belegbar**
 - Funktioniert mit **mehreren Monitoren** und **unterschiedlicher Skalierung je Monitor**
 - **Tray-Symbol** mit Menü im Windows-11-Stil, Hell/Dunkel und Windows-Akzentfarbe
-- **Autostart** ohne Administratorrechte; zieht man ein Fenster eines Programms mit Adminrechten, bietet WindowGrid einmal an, mit Adminrechten neu zu starten
+- **Autostart** ohne Administratorrechte; zieht man ein Fenster eines Programms mit Adminrechten, bietet WindowGrid jedes Mal an, mit Adminrechten neu zu starten, alternativ über „Mit Administratorrechten neu starten“ im Tray-Menü
 - **Updates:** sieht kurz nach jedem Start auf GitHub nach einer neuen Version und aktualisiert sich auf Klick oder auf Wunsch automatisch im Leerlauf (Updates sind signiert und werden nur mit gültiger Signatur installiert) – die Einstellungen bleiben erhalten
 - **Export/Import** der Einstellungen, z. B. für einen zweiten Rechner
 - **Ohne Installation:** entpacken und starten – die Einstellungen liegen in `%LOCALAPPDATA%\WindowGrid\WindowGrid.ini`

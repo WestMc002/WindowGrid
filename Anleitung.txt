@@ -153,7 +153,8 @@ Tray-Symbol (unten rechts neben der Uhr)
 - Linksklick        -> Einstellungen
 - Rechtsklick       -> Menü im Windows-11-Stil: oben Status (Aktiv/Pausiert,
                        ADMIN-Kennzeichen), darunter Einstellungen, Pausieren und
-                       Mit Windows starten (als Schalter), Info über WindowGrid, Beenden
+                       Mit Windows starten (als Schalter), Mit Administratorrechten
+                       neu starten (nur ohne Adminrechte), Info über WindowGrid, Beenden
 - Klick auf die Versionsnummer im Einstellungsfenster öffnet ebenfalls "Info über WindowGrid"
   (Logo, Version, Anleitung, Ordner mit den Sicherungen).
 - Programm nochmal starten öffnet ebenfalls die Einstellungen.
@@ -233,8 +234,9 @@ Hinweise
 --------
 - Fenster von Programmen, die als Administrator laufen (z. B. Task-Manager), kann
   WindowGrid nur anordnen, wenn es selbst mit Administratorrechten läuft. Zieht man
-  ein solches Fenster, fragt WindowGrid einmal, ob es mit Administratorrechten neu
-  starten soll. Das gilt nur bis zum nächsten Beenden; beim nächsten Windows-Start
-  läuft WindowGrid wieder normal. Verschieben lassen sich solche Fenster immer.
+  ein solches Fenster, fragt WindowGrid, ob es mit Administratorrechten neu starten
+  soll (bei jedem Ziehen eines solchen Fensters). Jederzeit geht es auch über
+  das Tray-Menü "Mit Administratorrechten neu starten". Die Rechte gelten nur bis
+  zum nächsten Beenden; beim nächsten Windows-Start läuft WindowGrid wieder normal.
 - Die alte Version bitte beenden und deren Autostart (Aufgabenplanung,
   Aufgabe "WindowGrid") entfernen, sonst reagieren beide Programme.

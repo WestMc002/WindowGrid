@@ -18,6 +18,9 @@ namespace WindowGrid
         /// Rechten neu gestartet – nach dem Start ohne weitere Rückfrage aktualisieren.</summary>
         internal static bool InstallNow;
 
+        /// <summary>„--aktualisieren“, aber das Ende der alten Instanz ließ sich nicht bestätigen: nicht installieren.</summary>
+        internal static bool OldInstanceUnclear;
+
         [STAThread]
         private static int Main(string[] args)
         {
@@ -35,49 +38,56 @@ namespace WindowGrid
             // ab 1.68 folgt die Versuchskennung (32 Hex-Zeichen): nur das Ergebnis genau dieses Versuchs lesen
             int at = Array.FindIndex(args, a => string.Equals(a, "--nach-update", StringComparison.OrdinalIgnoreCase));
             if (at >= 0 && at + 1 < args.Length && Updater.IsAttemptId(args[at + 1])) UpdateAttempt = args[at + 1];
-            InstallNow = Array.Exists(args, a => string.Equals(a, "--aktualisieren", StringComparison.OrdinalIgnoreCase));
-            bool restart = afterUpdate || InstallNow || Array.Exists(args, a => string.Equals(a, "/neustart", StringComparison.OrdinalIgnoreCase));
-
-            // Einzelinstanz-Sperre. Hält eine Instanz mit Administratorrechten sie noch (z. B. kurz vor ihrem Ende nach
-            // „--aktualisieren“), darf eine normale Instanz sie nicht öffnen (UnauthorizedAccessException).
-            // Bei einem Neustart dann bis zu 10 s warten, bis die alte Instanz beendet ist; sonst nicht starten.
-            bool created = false;
-            Mutex mutex = null;
-            DateTime until = DateTime.UtcNow.AddSeconds(10);
-            while (true)
+            // „--aktualisieren <Prozess-ID> <Startzeit>“: Kennung der alten (erhöhten) Instanz, auf deren Ende gewartet wird
+            int an = Array.FindIndex(args, a => string.Equals(a, "--aktualisieren", StringComparison.OrdinalIgnoreCase));
+            InstallNow = an >= 0;
+            int oldPid = 0;
+            long oldStart = 0;
+            if (an >= 0 && an + 2 < args.Length)
             {
-                try { mutex = new Mutex(true, "WindowGrid_Modern_SingleInstance", out created); break; }
-                catch (UnauthorizedAccessException)
-                {
-                    if (!restart || DateTime.UtcNow >= until) break;
-                    Thread.Sleep(200);
-                }
+                int.TryParse(args[an + 1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out oldPid);
+                long.TryParse(args[an + 2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out oldStart);
             }
-            if (mutex == null)
+            // /neustart: Neustart mit Administratorrechten (Fenster von Admin-Programmen anordnen)
+            bool restart = afterUpdate || InstallNow || Array.Exists(args, a => string.Equals(a, "/neustart", StringComparison.OrdinalIgnoreCase));
+            // gemeinsame Frist für das Ende der alten Instanz und die Freigabe der Sperre
+            DateTime until = DateTime.UtcNow.AddSeconds(30);
+            // erst installieren, wenn die alte Instanz nachweislich beendet ist (Prozess-ID plus Startzeit), nicht schon,
+            // wenn sie die Einzelinstanz-Sperre freigibt
+            if (InstallNow && !Updater.WaitForOldInstance(oldPid, oldStart, 30000))
             {
-                if (restart) Log.Write("Start", "WindowGrid wurde nicht gestartet, weil die alte Instanz mit Administratorrechten noch läuft.");
+                InstallNow = false;
+                OldInstanceUnclear = true;
+                Log.Write("Update", "Update nicht installiert – das Ende der bisherigen Instanz ließ sich nicht bestätigen.");
+            }
+
+            // Einzelinstanz-Sperre mit Zugriffsrechten für das eigene Konto (auch zwischen Instanzen mit und ohne
+            // Administratorrechte); beim Neustart bis zur Frist auf die Freigabe warten
+            bool created;
+            Mutex lockHandle = SingleInstance.Acquire(restart, until, out created);
+            if (lockHandle == null || !created)
+            {
+                if (lockHandle != null) lockHandle.Dispose();
+                // Läuft schon – dort die Einstellungen öffnen (bei einer Instanz mit Administratorrechten aus Versionen
+                // bis 1.73 ist das Ereignis nicht erreichbar; dann bleibt es still beim Beenden)
+                try
+                {
+                    EventWaitHandle ev = EventWaitHandle.OpenExisting(TrayContext.ShowSettingsEventName);
+                    ev.Set();
+                    ev.Dispose();
+                }
+                catch { }
+                if (restart)
+                {
+                    Log.Write("Start", "Neustart abgebrochen – die bisherige Instanz läuft noch.");
+                    if (OldInstanceUnclear)
+                        MessageBox.Show("Update nicht installiert – die bisherige WindowGrid-Instanz hat sich nicht beendet.\n\n" +
+                            "WindowGrid läuft in der bisherigen Version weiter.", "WindowGrid", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
                 return 0;
             }
-            using (mutex)
+            using (Mutex mutex = lockHandle)
             {
-                // Neustart: warten, bis sich die alte Instanz beendet hat
-                if (!created && restart)
-                {
-                    try { created = mutex.WaitOne(10000); }
-                    catch (AbandonedMutexException) { created = true; }
-                }
-                if (!created)
-                {
-                    // Läuft schon – dort die Einstellungen öffnen
-                    try
-                    {
-                        EventWaitHandle ev = EventWaitHandle.OpenExisting(TrayContext.ShowSettingsEventName);
-                        ev.Set();
-                        ev.Dispose();
-                    }
-                    catch { }
-                    return 0;
-                }
 
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);

@@ -97,7 +97,7 @@ namespace WindowGrid
             _tray.Visible = true;
 
             // Zweiter Programmstart öffnet die Einstellungen der laufenden Instanz
-            _showEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ShowSettingsEventName);
+            _showEvent = SingleInstance.CreateShowEvent(ShowSettingsEventName);
             _showWait = ThreadPool.RegisterWaitForSingleObject(_showEvent, delegate
             {
                 try { _invoker.BeginInvoke((MethodInvoker)ShowSettings); } catch { }
@@ -171,6 +171,13 @@ namespace WindowGrid
                             AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     });
                 });
+            if (Program.OldInstanceUnclear && !Demo.Active)
+                _invoker.BeginInvoke((MethodInvoker)delegate
+                {
+                    MessageBox.Show("Update nicht installiert – die bisherige WindowGrid-Instanz hat sich nicht nachweislich beendet.\n\n" +
+                        "WindowGrid läuft in der bisherigen Version weiter. Das Update kann später erneut gestartet werden.",
+                        AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                });
             _autoRetry = new System.Windows.Forms.Timer();
             _autoRetry.Interval = 5 * 60 * 1000;
             _autoRetry.Tick += delegate { _autoRetry.Stop(); TryAutoUpdate(); };
@@ -223,17 +230,19 @@ namespace WindowGrid
             });
         }
 
-        private bool _adminAsked; // Rückfrage "mit Adminrechten neu starten" nur einmal je Programmstart
+        // Rückfrage "mit Adminrechten neu starten": bei jedem Ziehen eines Admin-Fensters, aber nie zwei zugleich
+        private bool _adminAskOpen; // Rückfrage läuft oder wartet auf das Loslassen
         private string _adminWindow;
 
         /// <summary>
-        /// Ein Fenster eines Programms mit Administratorrechten wurde gezogen: nach dem Loslassen einmal fragen,
-        /// ob WindowGrid mit Administratorrechten neu starten soll (gilt bis zum nächsten Beenden).
+        /// Ein Fenster eines Programms mit Administratorrechten wurde gezogen: nach dem Loslassen fragen, ob WindowGrid
+        /// mit Administratorrechten neu starten soll (gilt bis zum nächsten Beenden). Kommt bei jedem Ziehen wieder;
+        /// außerdem jederzeit möglich über das Tray-Menü „Mit Administratorrechten neu starten“.
         /// </summary>
         private void OnElevatedWindowDragged(string name)
         {
-            if (_adminAsked) return;
-            _adminAsked = true;
+            if (_adminAskOpen) return;
+            _adminAskOpen = true;
             _adminWindow = name;
             System.Windows.Forms.Timer wait = new System.Windows.Forms.Timer();
             wait.Interval = 300;
@@ -242,7 +251,8 @@ namespace WindowGrid
                 if (_engine.Dragging || (Control.MouseButtons & MouseButtons.Left) != 0) return; // erst nach dem Loslassen
                 wait.Stop();
                 wait.Dispose();
-                AskRestartAsAdmin();
+                try { AskRestartAsAdmin(); }
+                finally { _adminAskOpen = false; }
             };
             wait.Start();
         }
@@ -257,14 +267,21 @@ namespace WindowGrid
                 "WindowGrid jetzt mit Administratorrechten neu starten?",
                 "WindowGrid", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
             if (r != DialogResult.Yes) return;
+            RestartElevated();
+        }
+
+        /// <summary>WindowGrid mit Administratorrechten neu starten (runas). false, wenn nicht neu gestartet wurde.</summary>
+        private bool RestartElevated()
+        {
             if (_form != null && !_form.IsDisposed && _form.HasChanges())
             {
                 MessageBox.Show("Bitte zuerst die Einstellungen speichern oder verwerfen.", "WindowGrid",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
-                _adminAsked = false; // beim nächsten Admin-Fenster erneut fragen
-                return;
+                return false;
             }
-            if (Autostart.RestartAsAdmin()) ExitApp();
+            if (!Autostart.RestartAsAdmin()) return false;
+            ExitApp();
+            return true;
         }
 
         private void AskOldTask(OldTask task)
@@ -440,6 +457,11 @@ namespace WindowGrid
             });
             MakeToggle(auto, autoOn);
             _menu.Items.Add(auto);
+            if (!Autostart.IsElevated)
+                _menu.Items.Add(Item("Mit Administratorrechten neu starten", MenuHelper.Shield, delegate
+                {
+                    if (!Demo.Active) RestartElevated();
+                }));
             _menu.Items.Add(new ToolStripSeparator());
 
             _menu.Items.Add(Item("Info über WindowGrid", MenuHelper.Info, delegate
