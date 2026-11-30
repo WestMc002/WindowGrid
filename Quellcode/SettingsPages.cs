@@ -175,8 +175,8 @@ namespace WindowGrid
             _sc = scale;
             int xNr = S(18), xPrev = S(44), xName = S(116), xVal = S(278);
             int stepW = S(98), stepGap = S(6);
-            string[] heads = { "Links %", "Oben %", "Rechts %", "Unten %" };
-            Label hName = PageUi.MakeLabel("Name", 12.5f, false, true, _sc);
+            string[] heads = { Ui.Get(TextId.LeftPercent), Ui.Get(TextId.TopPercent), Ui.Get(TextId.RightPercent), Ui.Get(TextId.BottomPercent) };
+            Label hName = PageUi.MakeLabel(Ui.Get(TextId.Name), 12.5f, false, true, _sc);
             hName.Location = new Point(xName, S(16));
             card.Controls.Add(hName);
             for (int k = 0; k < 4; k++)
@@ -222,7 +222,7 @@ namespace WindowGrid
         {
             for (int i = 0; i < 9 && i < zones.Length; i++)
             {
-                _names[i].Text = zones[i].Name;
+                _names[i].Text = zones[i].DisplayName(i);
                 _values[i, 0].Value = zones[i].Left;
                 _values[i, 1].Value = zones[i].Top;
                 _values[i, 2].Value = zones[i].Right;
@@ -241,7 +241,8 @@ namespace WindowGrid
                 if (b < t) { int x = t; t = b; b = x; }
                 if (r == l) { if (r < 100) r++; else l--; }
                 if (b == t) { if (b < 100) b++; else t--; }
-                zones[i].Name = _names[i].Text.Trim();
+                string name = _names[i].Text.Trim();
+                if (name != zones[i].DisplayName(i)) zones[i].Name = name;
                 zones[i].Left = l; zones[i].Top = t; zones[i].Right = r; zones[i].Bottom = b;
             }
         }
@@ -280,9 +281,9 @@ namespace WindowGrid
         {
             _sc = scale;
             int xToggle = S(410), xCols = S(476), xRows = S(590), stepW = S(104);
-            PageUi.Head(card, "Eigenes Raster", xToggle + S(22), S(46), S(110), _sc);
-            PageUi.Head(card, "Spalten", xCols + stepW / 2, S(46), stepW, _sc);
-            PageUi.Head(card, "Zeilen", xRows + stepW / 2, S(46), stepW, _sc);
+            PageUi.Head(card, Ui.Get(TextId.CustomGrid), xToggle + S(22), S(46), S(110), _sc);
+            PageUi.Head(card, Ui.Get(TextId.Columns), xCols + stepW / 2, S(46), stepW, _sc);
+            PageUi.Head(card, Ui.Get(TextId.Rows), xRows + stepW / 2, S(46), stepW, _sc);
 
             Screen[] screens = Screen.AllScreens;
             for (int i = 0; i < screens.Length && i < MaxMonitors; i++)
@@ -291,10 +292,10 @@ namespace WindowGrid
                 string device = Settings.DeviceName(sc);
                 int y = S(74) + i * S(46);
 
-                Label name = PageUi.MakeLabel("Monitor " + Number(device, i + 1), 13.5f, false, false, _sc);
+                Label name = PageUi.MakeLabel(Ui.Get(TextId.MonitorPrefix) + Number(device, i + 1), 13.5f, false, false, _sc);
                 name.Location = new Point(S(18), y);
                 card.Controls.Add(name);
-                Label info = PageUi.MakeLabel(sc.Bounds.Width + " × " + sc.Bounds.Height + (sc.Primary ? " · Hauptmonitor" : ""), 12f, false, true, _sc);
+                Label info = PageUi.MakeLabel(sc.Bounds.Width + " × " + sc.Bounds.Height + (sc.Primary ? Ui.Get(TextId.PrimaryMonitor) : ""), 12f, false, true, _sc);
                 info.Location = new Point(S(18), y + S(20));
                 card.Controls.Add(info);
 
@@ -374,8 +375,7 @@ namespace WindowGrid
             _sc = scale;
             int cardW = card.Width;
             Label sub = PageUi.MakeLabel(
-                "Bei diesen Programmen zeigt WindowGrid kein Raster und setzt sie nicht per Tastenkürzel.\n" +
-                "Programmnamen ohne „.exe“, mehrere mit Semikolon trennen – z. B. mstsc; vlc", 12.5f, false, true, _sc);
+                Ui.Get(TextId.ExceptionHint), 12.5f, false, true, _sc);
             sub.Location = new Point(S(18), S(44));
             card.Controls.Add(sub);
 
@@ -385,7 +385,7 @@ namespace WindowGrid
             _text.MaxLength = 2000;
             card.Controls.Add(_text);
 
-            Label running = PageUi.MakeLabel("Gerade geöffnete Programme – anklicken zum Hinzufügen:", 12.5f, false, true, _sc);
+            Label running = PageUi.MakeLabel(Ui.Get(TextId.OpenPrograms), 12.5f, false, true, _sc);
             running.Location = new Point(S(18), S(132));
             card.Controls.Add(running);
 
@@ -435,7 +435,7 @@ namespace WindowGrid
             if (Demo.Active)
             {
                 // Screenshots: nur Beispielnamen, nichts vom echten Rechner
-                names.AddRange(new[] { "Editor", "Explorer", "Rechner" });
+                names.AddRange(new[] { Ui.Get(TextId.DemoNotepad), Ui.Get(TextId.DemoExplorer), Ui.Get(TextId.DemoCalculator) });
                 return names;
             }
             try

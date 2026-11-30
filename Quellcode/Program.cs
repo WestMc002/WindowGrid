@@ -34,6 +34,7 @@ namespace WindowGrid
                 return Demo.RunScreenshots(dir) ? 0 : 1;
             }
 
+            Ui.Language = Ui.ResolveLanguage(UiLanguage.Auto);
             bool afterUpdate = Array.Exists(args, a => string.Equals(a, "--nach-update", StringComparison.OrdinalIgnoreCase));
             // ab 1.68 folgt die Versuchskennung (32 Hex-Zeichen): nur das Ergebnis genau dieses Versuchs lesen
             int at = Array.FindIndex(args, a => string.Equals(a, "--nach-update", StringComparison.OrdinalIgnoreCase));
@@ -54,6 +55,7 @@ namespace WindowGrid
             DateTime until = DateTime.UtcNow.AddSeconds(30);
             // erst installieren, wenn die alte Instanz nachweislich beendet ist (Prozess-ID plus Startzeit), nicht schon,
             // wenn sie die Einzelinstanz-Sperre freigibt
+            if (AppInfo.IsPreview) InstallNow = afterUpdate = false;
             if (InstallNow && !Updater.WaitForOldInstance(oldPid, oldStart, 30000))
             {
                 InstallNow = false;
@@ -81,8 +83,11 @@ namespace WindowGrid
                 {
                     Log.Write("Start", "Neustart abgebrochen – die bisherige Instanz läuft noch.");
                     if (OldInstanceUnclear)
-                        MessageBox.Show("Update nicht installiert – die bisherige WindowGrid-Instanz hat sich nicht beendet.\n\n" +
-                            "WindowGrid läuft in der bisherigen Version weiter.", "WindowGrid", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    {
+                        Settings saved = Settings.LoadFrom(Settings.DataPath);
+                        if (saved != null) Ui.Language = Ui.ResolveLanguage(saved.Language);
+                        MessageBox.Show(Ui.Get(TextId.UpdateOldDidNotExit), "WindowGrid", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
                 }
                 return 0;
             }
@@ -91,18 +96,14 @@ namespace WindowGrid
 
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
-                // Falls WindowGrid unerwartet endet: Windows-Andocken wieder einschalten
-                AppDomain.CurrentDomain.ProcessExit += delegate { GridEngine.RestoreSnap(); };
                 AppDomain.CurrentDomain.UnhandledException += delegate (object s, UnhandledExceptionEventArgs e)
                 {
-                    GridEngine.RestoreSnap();
                     Log.Write("Unerwarteter Fehler", e.ExceptionObject as Exception);
                 };
                 Application.ThreadException += delegate (object s, ThreadExceptionEventArgs e)
                 {
-                    GridEngine.RestoreSnap();
                     Log.Write("Unerwarteter Fehler", e.Exception);
-                    MessageBox.Show("Unerwarteter Fehler:\n\n" + e.Exception.Message, "WindowGrid",
+                    MessageBox.Show(Ui.Get(TextId.UnexpectedError) + e.Exception.Message, "WindowGrid",
                         MessageBoxButtons.OK, MessageBoxIcon.Error);
                 };
                 // /tray: nach dem Update nur im Infobereich starten (Fenster war vorher zu)

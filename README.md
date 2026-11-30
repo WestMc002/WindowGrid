@@ -52,7 +52,7 @@ The program interface is in German.
 
 Requirements: Windows 10 or 11 with .NET Framework 4.x (included in Windows).
 
-Tip for Windows 11: turn off the snap layouts at the top of the screen (Settings › System › Multitasking) so they don't overlap the grid. The settings window has a button for this.
+Windows Snap can stay enabled. If Windows snaps or maximizes the window when you release it, WindowGrid leaves it there.
 
 ### Building from source
 
@@ -100,7 +100,7 @@ Die ausführliche Anleitung steht in [Anleitung.txt](Anleitung.txt).
 
 Voraussetzungen: Windows 10 oder 11 mit .NET Framework 4.x (in Windows enthalten).
 
-Tipp für Windows 11: die Andocklayouts am oberen Bildschirmrand ausschalten (Einstellungen › System › Multitasking), damit sie sich nicht mit dem Raster überlagern. Im Einstellungsfenster gibt es dafür einen Knopf.
+Das Andocken in Windows kann eingeschaltet bleiben. Dockt oder maximiert Windows das Fenster beim Loslassen, hat Windows Vorrang.
 
 ### Selbst kompilieren
 

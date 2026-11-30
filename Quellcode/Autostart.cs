@@ -75,6 +75,7 @@ namespace WindowGrid
         {
             get
             {
+                if (AppInfo.IsPreview) return false;
                 try
                 {
                     using (RegistryKey key = Registry.CurrentUser.OpenSubKey(RunKey))
@@ -113,6 +114,7 @@ namespace WindowGrid
         /// <summary>Autostart ein- bzw. ausschalten (HKCU\...\Run). Rückgabe false, wenn das nicht geklappt hat.</summary>
         public static bool Set(bool enabled)
         {
+            if (AppInfo.IsPreview) return false;
             try
             {
                 using (RegistryKey key = Registry.CurrentUser.CreateSubKey(RunKey))
@@ -137,7 +139,7 @@ namespace WindowGrid
             try
             {
                 Type type = Type.GetTypeFromProgID("Schedule.Service");
-                if (type == null) return OldTask.Failed("Aufgabenplanung nicht verfügbar.");
+                if (type == null) return OldTask.Failed(Ui.Get(TextId.SchedulerUnavailable));
                 service = Activator.CreateInstance(type);
                 Call(service, "Connect");
                 object folder = Call(service, "GetFolder", "\\");
@@ -167,7 +169,7 @@ namespace WindowGrid
                         info.Commands.Add(string.IsNullOrEmpty(args) ? path : path + " " + args);
                         info.Paths.Add(path);
                     }
-                    else info.Commands.Add("(andere Aktion, Typ " + kind + ")");
+                    else info.Commands.Add(Ui.Get(TextId.OtherTaskAction, kind));
                 }
                 // Vergleichswert über die vollständige Aufgabendefinition (XML: Aktionen mit Arbeitsverzeichnis,
                 // Trigger, Benutzer, Ausführungsebene, Einstellungen)
@@ -285,7 +287,7 @@ namespace WindowGrid
         public static OldTask Failed(string error)
         {
             OldTask t = new OldTask();
-            t.Error = string.IsNullOrEmpty(error) ? "Unbekannter Fehler." : error;
+            t.Error = string.IsNullOrEmpty(error) ? Ui.Get(TextId.UnknownError) : error;
             return t;
         }
     }

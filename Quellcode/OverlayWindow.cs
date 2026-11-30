@@ -89,11 +89,6 @@ namespace WindowGrid
         protected override void OnPaintBackground(PaintEventArgs e) { }
         protected override void OnPaint(PaintEventArgs e) { }
 
-        public bool IsOverlayVisible
-        {
-            get { return _shown; }
-        }
-
         /// <summary>Bereitet das Overlay für einen Monitor vor (Hintergrund mit Raster wird einmal gezeichnet).</summary>
         public void Prepare(GridGeometry geo, Settings settings)
         {
@@ -425,7 +420,7 @@ namespace WindowGrid
 
         private void DrawHint(Graphics g, string hint, string sub, float sc)
         {
-            if (sub == null) sub = "Esc  Raster aus";
+            if (sub == null) sub = Ui.Get(TextId.HideGrid);
             SizeF s1 = g.MeasureString(hint, _fontHint, PointF.Empty, StringFormat.GenericTypographic);
             SizeF s2 = g.MeasureString(sub, _fontSmall, PointF.Empty, StringFormat.GenericTypographic);
             float dot = 8f * sc, gap = 10f * sc, sep = 14f * sc, padX = 16f * sc;

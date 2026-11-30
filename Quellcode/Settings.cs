@@ -19,6 +19,11 @@ namespace WindowGrid
     public static partial class AppInfo
     {
         public const string Name = "WindowGrid";
+#if WINDOWGRID_PREVIEW
+        internal static readonly bool IsPreview = true;
+#else
+        internal static readonly bool IsPreview = false;
+#endif
 
         public static string ExeDirectory
         {
@@ -62,11 +67,12 @@ namespace WindowGrid
         public bool CenterEnabled = true;
         public int CenterKey = 0x43;   // C
         public bool KeepOldTask = false;   // alte Aufgabe "WindowGrid" in der Aufgabenplanung behalten (nicht mehr fragen)
-        public int SnapBarOriginal = -1;          // ursprünglicher Windows-Wert EnableSnapBar (-1 = nicht geändert)
+        public int SnapBarOriginal = -1;          // historischer INI-Wert für die Kompatibilität
         public QuickZone[] Zones = QuickZone.Defaults();
         public RectangleF LastSelection = RectangleF.Empty; // in % des Arbeitsbereichs
         public bool Paused = false;
         public bool FirstRun = true;
+        public UiLanguage Language = UiLanguage.Auto;
         public bool NavPinned = true;   // Navigation im Einstellungsfenster angepinnt (ausgeklappt)
         public bool UpdateCheck = true;           // kurz nach jedem Start (und alle 6 Stunden) auf GitHub nach neuen Versionen sehen
         public bool AutoInstall = false;          // neue Version ohne Rückfrage installieren, sobald WindowGrid nicht beschäftigt ist
@@ -106,6 +112,7 @@ namespace WindowGrid
             UpdateCheck = o.UpdateCheck; LastUpdateCheck = o.LastUpdateCheck; AutoInstall = o.AutoInstall;
             ZoneHotkeys = o.ZoneHotkeys;
             NavPinned = o.NavPinned;
+            Language = o.Language;
             Excluded = o.Excluded ?? "";
             Monitors = new List<MonitorGrid>();
             foreach (MonitorGrid m in o.Monitors) Monitors.Add(m.Clone());
@@ -159,7 +166,7 @@ namespace WindowGrid
         /// <summary>Ordner der Laufzeitdaten: %LOCALAPPDATA%\WindowGrid.</summary>
         public static string DataDirectory
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.Name); }
+            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), AppInfo.IsPreview ? "WindowGrid-Preview" : AppInfo.Name); }
         }
 
         /// <summary>Einstellungsdatei: %LOCALAPPDATA%\WindowGrid\WindowGrid.ini.</summary>
@@ -204,11 +211,11 @@ namespace WindowGrid
 
         public static Settings Load()
         {
-            string path = File.Exists(DataPath) ? DataPath : MigrateOldFile();
+            string path = File.Exists(DataPath) ? DataPath : (AppInfo.IsPreview ? null : MigrateOldFile());
             if (path == null)
             {
                 Settings fresh = new Settings();
-                fresh.ImportOldWindowGrid();
+                if (!AppInfo.IsPreview) fresh.ImportOldWindowGrid();
                 return fresh;
             }
             _filePath = path;
@@ -297,6 +304,8 @@ namespace WindowGrid
                 s.Paused = GetBool(values, "Pausiert", s.Paused);
                 s.FirstRun = GetBool(values, "ErsterStart", s.FirstRun);
                 s.NavPinned = GetBool(values, "NavigationAngepinnt", s.NavPinned);
+                string language;
+                if (values.TryGetValue("Language", out language)) s.Language = Ui.ParseLanguage(language);
                 s.UpdateCheck = GetBool(values, "UpdatesPruefen", s.UpdateCheck);
                 s.AutoInstall = GetBool(values, "AutomatischAktualisieren", s.AutoInstall);
                 string lastCheck;
@@ -350,7 +359,7 @@ namespace WindowGrid
             }
         }
 
-        public void Save()
+        public bool Save()
         {
             string text = ToIni();
             string[] targets = _filePath != null && _filePath != DataPath ? new[] { DataPath, _filePath } : new[] { DataPath };
@@ -362,11 +371,12 @@ namespace WindowGrid
                     Directory.CreateDirectory(Path.GetDirectoryName(t));
                     File.WriteAllText(t, text, new UTF8Encoding(false));
                     _filePath = t;
-                    return;
+                    return true;
                 }
                 catch (Exception ex) { last = ex; }
             }
             Log.Write("Einstellungen speichern", last);
+            return false;
         }
 
         /// <summary>Einstellungen in eine andere Datei schreiben (Export).</summary>
@@ -400,13 +410,14 @@ namespace WindowGrid
             sb.AppendLine("AbstaendeAnzeigen=" + B(ShowMargins));
             sb.AppendLine("Animation=" + B(Animate));
             sb.AppendLine("[Allgemein]");
+            sb.AppendLine("Language=" + Language);
             sb.AppendLine("Pausiert=" + B(Paused));
             sb.AppendLine("AlteAufgabeBehalten=" + B(KeepOldTask));
             sb.AppendLine("; Beim Start auf GitHub nach einer neuen Version sehen, höchstens einmal täglich (1 = ja)");
             sb.AppendLine("UpdatesPruefen=" + B(UpdateCheck));
             sb.AppendLine("AutomatischAktualisieren=" + B(AutoInstall));
             sb.AppendLine("LetzteUpdatePruefung=" + LastUpdateCheck);
-            sb.AppendLine("; Ursprünglicher Windows-Wert aus einer früheren Version (wird beim Start zurückgesetzt, -1 = nichts zu tun)");
+            sb.AppendLine("; Historischer Windows-Wert aus einer früheren Version (wird nur für die Kompatibilität gespeichert)");
             sb.AppendLine("AndocklayoutsVorher=" + SnapBarOriginal);
             sb.AppendLine("[Schnellzonen]");
             sb.AppendLine("; Name|Links|Oben|Rechts|Unten in Prozent des Arbeitsbereichs");
@@ -527,19 +538,32 @@ namespace WindowGrid
             get { return Right > Left && Bottom > Top; }
         }
 
+        private static readonly TextId[] DefaultNames =
+        {
+            TextId.ZoneLeftHalf, TextId.ZoneRightHalf, TextId.ZoneMiddleThird,
+            TextId.ZoneLeftThird, TextId.ZoneRightThird, TextId.ZoneLeftTwoThirds,
+            TextId.ZoneRightTwoThirds, TextId.ZoneCenter, TextId.ZoneFullScreen
+        };
+
+        public string DisplayName(int index)
+        {
+            TextId id = DefaultNames[index];
+            return Name == Ui.German(id) ? Ui.Get(id) : Name;
+        }
+
         public static QuickZone[] Defaults()
         {
             return new QuickZone[]
             {
-                new QuickZone("Linke Hälfte", 0, 0, 50, 100),
-                new QuickZone("Rechte Hälfte", 50, 0, 100, 100),
-                new QuickZone("Mittleres Drittel", 33, 0, 67, 100),
-                new QuickZone("Linkes Drittel", 0, 0, 33, 100),
-                new QuickZone("Rechtes Drittel", 67, 0, 100, 100),
-                new QuickZone("Linke zwei Drittel", 0, 0, 67, 100),
-                new QuickZone("Rechte zwei Drittel", 33, 0, 100, 100),
-                new QuickZone("Mitte", 20, 10, 80, 90),
-                new QuickZone("Ganzer Bildschirm", 0, 0, 100, 100)
+                new QuickZone(Ui.German(DefaultNames[0]), 0, 0, 50, 100),
+                new QuickZone(Ui.German(DefaultNames[1]), 50, 0, 100, 100),
+                new QuickZone(Ui.German(DefaultNames[2]), 33, 0, 67, 100),
+                new QuickZone(Ui.German(DefaultNames[3]), 0, 0, 33, 100),
+                new QuickZone(Ui.German(DefaultNames[4]), 67, 0, 100, 100),
+                new QuickZone(Ui.German(DefaultNames[5]), 0, 0, 67, 100),
+                new QuickZone(Ui.German(DefaultNames[6]), 33, 0, 100, 100),
+                new QuickZone(Ui.German(DefaultNames[7]), 20, 10, 80, 90),
+                new QuickZone(Ui.German(DefaultNames[8]), 0, 0, 100, 100)
             };
         }
 

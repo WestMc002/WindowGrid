@@ -153,12 +153,12 @@ namespace WindowGrid
                 {
                     overlay.Offscreen = true;
                     overlay.Prepare(geo, settings);
-                    string hint = centered ? "Größe anpassen · zentriert" : "Größe anpassen";
-                    string sub = "Raster " + geo.Columns + " × " + geo.Rows + "  ·  Mausrad feiner/gröber  ·  1–9 Schnellzonen  ·  Pfeile";
-                    if (settings.CenterEnabled) sub += "  ·  " + KeyNames.Get(settings.CenterKey) + " zentrieren";
-                    sub += "  ·  Esc aus";
+                    string hint = centered ? Ui.Get(TextId.ResizeCentered) : Ui.Get(TextId.Resize);
+                    string sub = Ui.Get(TextId.OverlayHints, geo.Columns, geo.Rows);
+                    if (settings.CenterEnabled) sub += "  ·  " + Ui.Get(TextId.OverlayCenter, KeyNames.Get(settings.CenterKey));
+                    sub += "  ·  " + Ui.Get(TextId.OverlayEscape);
                     string line1 = sel.Width + " × " + sel.Height;
-                    string line2 = cells + " × " + rows + " Felder";
+                    string line2 = Ui.Get(TextId.MultipleCells, cells, rows);
                     overlay.Render(sel, hint, sub, line1, line2, settings.ShowMargins ? geo.Margins(sel) : null);
                     overlay.DrawTo(g);
                 }
@@ -232,8 +232,8 @@ namespace WindowGrid
             using (Font f = Theme.UiFont(12f * sc, FontStyle.Regular))
             using (SolidBrush tb = new SolidBrush(text))
             {
-                SizeF ts = g.MeasureString("Unbenannt – Editor", f);
-                g.DrawString("Unbenannt – Editor", f, tb, ic.Right + 10 * sc, cy - ts.Height / 2f);
+                SizeF ts = g.MeasureString(Ui.Get(TextId.DemoNotepadTitle), f);
+                g.DrawString(Ui.Get(TextId.DemoNotepadTitle), f, tb, ic.Right + 10 * sc, cy - ts.Height / 2f);
             }
             using (Pen pen = new Pen(muted, 1.2f * sc))
             {
@@ -251,7 +251,7 @@ namespace WindowGrid
             using (SolidBrush tb = new SolidBrush(text))
             {
                 float x = r.X + 16 * sc, y = r.Y + barH + 8 * sc;
-                foreach (string m in new[] { "Datei", "Bearbeiten", "Ansicht" })
+                foreach (string m in new[] { Ui.Get(TextId.DemoFileMenu), Ui.Get(TextId.DemoEditMenu), Ui.Get(TextId.DemoViewMenu) })
                 {
                     g.DrawString(m, f, tb, x, y);
                     x += g.MeasureString(m, f).Width + 14 * sc;

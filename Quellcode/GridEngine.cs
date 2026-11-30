@@ -8,7 +8,6 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
-using Microsoft.Win32;
 
 namespace WindowGrid
 {
@@ -84,11 +83,11 @@ namespace WindowGrid
         private string _lastHint;
         private Timer _flashTimer;
 
-        // Windows-Andocken (Aero Snap / Andocklayouts) während des Rasters abgeschaltet?
-        private static bool _snapDisabled;
-        private static bool _snapSavedOn; // gespeicherte Windows-Einstellung beim Abschalten (an?)
-        private static bool _repairLogged; // Wächter-Eingriff nur einmal je Vorfall protokollieren
-        private Timer _snapGuard; // Wächter: Andocken nach dem Raster sicher wieder an
+        private Point? _releasePoint;
+        private Timer _placementTimer;
+        private WindowPicker _windowPicker;
+        public bool ChoosingWindow { get { return _windowPicker != null; } }
+        private const int PlacementDelayMs = 150;
 
         // Grundraster des Monitors, auf dem das Raster gerade liegt (eigenes Raster je Monitor oder Spalten/Zeilen)
         private int _baseCols, _baseRows;
@@ -116,28 +115,6 @@ namespace WindowGrid
                 IntPtr.Zero, _winEventProc, 0, 0,
                 NativeMethods.WINEVENT_OUTOFCONTEXT | NativeMethods.WINEVENT_SKIPOWNPROCESS);
             UpdateHotkeys();
-
-            // Andocken wieder einschalten, falls es noch aus ist (z. B. nach einem abgebrochenen WindowGrid),
-            // und danach alle 3 Sekunden nachsehen, solange kein Raster sichtbar ist.
-            if (!Demo.Active)
-            {
-                RepairSnap();
-                _snapGuard = new Timer();
-                _snapGuard.Interval = 3000;
-                _snapGuard.Tick += delegate
-                {
-                    // Raster nicht (mehr) sichtbar und keine Maustaste gedrückt: Andocken muss an sein,
-                    // auch wenn das Ende des Ziehens nicht angekommen ist
-                    bool gridShown = _overlay.IsOverlayVisible || (Control.MouseButtons & MouseButtons.Left) != 0;
-                    if (_snapDisabled && !gridShown)
-                    {
-                        Log.Write("Andocken", "Raster weg, Andocken war noch aus – wieder eingeschaltet.");
-                        RestoreSnap();
-                    }
-                    if (!gridShown) RepairSnap();
-                };
-                _snapGuard.Start();
-            }
         }
 
         // ------------------------------------------------------------------ Ausnahmen
@@ -241,18 +218,25 @@ namespace WindowGrid
             _level = level;
             Rectangle target = FracToRect(geo, z.Frac);
 
-            IntPtr h = hwnd;
-            ApplyWindowRect(h, target);
+            DismissWindowPicker();
+            PlaceExplicitWindow(hwnd, target);
+        }
+
+        private void PlaceExplicitWindow(IntPtr hwnd, Rectangle target, bool activate = false)
+        {
+            CancelPendingPlacement();
+            bool placed = ApplyWindowRect(hwnd, target);
+            if (placed && activate) NativeMethods.SetForegroundWindow(hwnd);
             // noch einmal, falls das Fenster durch einen DPI-Wechsel seine Größe angepasst hat
-            Timer again = new Timer();
-            again.Interval = 150;
-            again.Tick += delegate
+            Timer retry = new Timer { Interval = PlacementDelayMs };
+            _placementTimer = retry;
+            retry.Tick += delegate
             {
-                again.Stop();
-                again.Dispose();
-                ApplyWindowRect(h, target);
+                if (_placementTimer != retry) return;
+                CancelPendingPlacement();
+                if (!_settings.Paused) ApplyWindowRect(hwnd, target);
             };
-            again.Start();
+            retry.Start();
         }
 
         /// <summary>Unsichtbares Fenster, das die globalen Tastenkürzel empfängt.</summary>
@@ -310,12 +294,23 @@ namespace WindowGrid
         {
             if (idObject != 0 || hwnd == IntPtr.Zero) return;
 
+            IntPtr root = NativeMethods.GetAncestor(hwnd, NativeMethods.GA_ROOT);
+            if (root == IntPtr.Zero) root = hwnd;
+
             if (eventType == NativeMethods.EVENT_SYSTEM_MOVESIZESTART)
             {
-                if (_settings.Paused) return;
-                IntPtr root = NativeMethods.GetAncestor(hwnd, NativeMethods.GA_ROOT);
-                if (IsExcluded(root != IntPtr.Zero ? root : hwnd)) return; // Programm aus der Ausnahmeliste
-                _dragHwnd = root != IntPtr.Zero ? root : hwnd;
+                CancelPendingPlacement();
+                DismissWindowPicker();
+                if (_dragging)
+                {
+                    _dragging = false;
+                    _dragHwnd = IntPtr.Zero;
+                    ExitGridMode();
+                    RemoveHooksIfIdle();
+                }
+                if (_settings.Paused || IsExcluded(root)) return;
+                _dragHwnd = root;
+                _releasePoint = null;
                 if (ElevatedWindowDragged != null && !Demo.Active && !Autostart.IsElevated)
                 {
                     string name;
@@ -329,37 +324,139 @@ namespace WindowGrid
             }
             else if (eventType == NativeMethods.EVENT_SYSTEM_MOVESIZEEND)
             {
-                if (!_dragging) return;
+                if (!_dragging || root != _dragHwnd) return;
                 _dragging = false;
+                _dragHwnd = IntPtr.Zero;
 
-                bool apply = _mode != Mode.None && !_target.IsEmpty;
                 Rectangle target = _target;
-                IntPtr h = _dragHwnd;
-                if (apply && _geo != null)
-                {
-                    // Für "Größe-Taste doppelt = letzte Auswahl" merken (in % des Arbeitsbereichs)
-                    _settings.LastSelection = RectToFrac(target);
-                    try { _settings.Save(); } catch { }
-                }
+                bool apply = _mode != Mode.None && _geo != null && !target.IsEmpty;
+                RectangleF selection = apply ? RectToFrac(target) : RectangleF.Empty;
+                GridGeometry geometry = _geo;
                 ExitGridMode();
                 RemoveHooksIfIdle();
-
-                if (apply)
-                {
-                    // Erst nach Ende der Verschiebe-Schleife setzen, danach noch einmal
-                    // (falls das Fenster durch einen DPI-Wechsel seine Größe angepasst hat).
-                    _overlay.BeginInvoke((MethodInvoker)delegate { ApplyWindowRect(h, target); });
-                    Timer again = new Timer();
-                    again.Interval = 150;
-                    again.Tick += delegate
-                    {
-                        again.Stop();
-                        again.Dispose();
-                        ApplyWindowRect(h, target);
-                    };
-                    again.Start();
-                }
+                if (apply) ScheduleGridDrop(root, target, selection, _releasePoint ?? CursorPosition(), geometry);
             }
+        }
+
+        private void ScheduleGridDrop(IntPtr window, Rectangle target, RectangleF selection, Point releasePoint, GridGeometry geometry)
+        {
+            // Give the shell time to finish a native Snap, then allow one retry for DPI changes.
+            bool retry = false;
+            Timer placement = new Timer { Interval = PlacementDelayMs };
+            _placementTimer = placement;
+            placement.Tick += delegate
+            {
+                if (_placementTimer != placement) return;
+                bool applied = !_settings.Paused && ApplyWindowRect(window, target, releasePoint);
+                if (_placementTimer != placement) return;
+                if (!applied || retry)
+                {
+                    CancelPendingPlacement();
+                    if (applied) OfferRemainingStrip(window, target, geometry, releasePoint);
+                    return;
+                }
+
+                retry = true;
+                _settings.LastSelection = selection;
+                _settings.Save();
+            };
+            placement.Start();
+        }
+
+        private void CancelPendingPlacement()
+        {
+            if (_placementTimer == null) return;
+            _placementTimer.Dispose();
+            _placementTimer = null;
+        }
+
+        private void OfferRemainingStrip(IntPtr placedWindow, Rectangle target, GridGeometry geometry, Point releasePoint)
+        {
+            Rectangle remainder = geometry.RemainingStrip(target);
+            if (!WindowPicker.HasRoom(remainder, geometry.Scale) || _dragging || _settings.Paused) return;
+            if (NativeMethods.GetForegroundWindow() != placedWindow ||
+                WindowsKeepsDrop(placedWindow, releasePoint) || !WindowMatchesTarget(placedWindow, target, geometry.Scale)) return;
+
+            uint ownProcess = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+            bool elevated = Autostart.IsElevated;
+            var candidates = new List<WindowPicker.Candidate>();
+            var title = new System.Text.StringBuilder(512);
+            NativeMethods.EnumWindows(delegate (IntPtr window, IntPtr ignored)
+            {
+                if (window == placedWindow) return true;
+                uint process;
+                NativeMethods.GetWindowThreadProcessId(window, out process);
+                if (process == 0 || process == ownProcess || !IsPickerWindow(window, elevated)) return true;
+
+                title.Clear();
+                if (NativeMethods.GetWindowText(window, title, title.Capacity) > 0)
+                {
+                    string caption = title.ToString().Trim();
+                    if (caption.Length > 0) candidates.Add(new WindowPicker.Candidate(window, process, caption));
+                }
+                return true;
+            }, IntPtr.Zero);
+            if (candidates.Count == 0) return;
+
+            DismissWindowPicker();
+            var picker = new WindowPicker(remainder, geometry.Scale, candidates);
+            _windowPicker = picker;
+            picker.FormClosed += delegate
+            {
+                if (_windowPicker != picker) return;
+                _windowPicker = null;
+                WindowPicker.Candidate selected = picker.Selected;
+                if (selected == null || _settings.Paused || _dragging) return;
+
+                uint process;
+                NativeMethods.GetWindowThreadProcessId(selected.Handle, out process);
+                if (process != selected.ProcessId || !IsPickerWindow(selected.Handle, elevated) ||
+                    !WindowMatchesTarget(placedWindow, target, geometry.Scale)) return;
+                PlaceExplicitWindow(selected.Handle, remainder, true);
+            };
+            try
+            {
+                picker.Show();
+                picker.Activate();
+            }
+            catch (Exception ex)
+            {
+                _windowPicker = null;
+                picker.Dispose();
+                Log.Write(Ui.Get(TextId.PickWindow), ex);
+            }
+        }
+
+        private static bool WindowMatchesTarget(IntPtr window, Rectangle target, float scale)
+        {
+            if (!NativeMethods.IsWindow(window) || NativeMethods.IsIconic(window)) return false;
+            Rectangle actual = GetVisibleFrame(window);
+            int tolerance = Math.Max(2, (int)Math.Ceiling(2 * scale));
+            return Math.Abs(actual.Left - target.Left) <= tolerance && Math.Abs(actual.Top - target.Top) <= tolerance &&
+                   Math.Abs(actual.Right - target.Right) <= tolerance && Math.Abs(actual.Bottom - target.Bottom) <= tolerance;
+        }
+
+        private bool IsPickerWindow(IntPtr window, bool elevated)
+        {
+            if (!NativeMethods.IsWindowVisible(window)) return false;
+            if ((NativeMethods.GetWindowLong(window, NativeMethods.GWL_STYLE) & NativeMethods.WS_THICKFRAME) == 0) return false;
+
+            int extended = NativeMethods.GetWindowLong(window, NativeMethods.GWL_EXSTYLE);
+            if ((extended & NativeMethods.WS_EX_TOOLWINDOW) != 0 ||
+                ((extended & NativeMethods.WS_EX_APPWINDOW) == 0 && NativeMethods.GetWindow(window, NativeMethods.GW_OWNER) != IntPtr.Zero))
+                return false;
+
+            int cloaked;
+            if (NativeMethods.DwmGetWindowAttribute(window, NativeMethods.DWMWA_CLOAKED, out cloaked, sizeof(int)) == 0 && cloaked != 0) return false;
+            string name;
+            return !IsExcluded(window) && (elevated || !IsElevatedWindow(window, out name));
+        }
+
+        public void DismissWindowPicker()
+        {
+            WindowPicker picker = _windowPicker;
+            _windowPicker = null;
+            if (picker != null) picker.Close();
         }
 
         // ------------------------------------------------------------------ Eingabe-Hooks
@@ -398,7 +495,11 @@ namespace WindowGrid
                 NativeMethods.MSLLHOOKSTRUCT info = (NativeMethods.MSLLHOOKSTRUCT)Marshal.PtrToStructure(lParam, typeof(NativeMethods.MSLLHOOKSTRUCT));
                 Point pt = new Point(info.pt.X, info.pt.Y);
 
-                if (msg == NativeMethods.WM_MOUSEMOVE && _dragging && _mode != Mode.None) QueueUpdate(pt);
+                if (_dragging && _mode != Mode.None)
+                {
+                    if (msg == NativeMethods.WM_MOUSEMOVE) QueueUpdate(pt);
+                    else if (msg == NativeMethods.WM_LBUTTONUP) _releasePoint = pt;
+                }
 
                 // Mausrad bei sichtbarem Raster: feiner (hoch) / gröber (runter) – Rad wird geschluckt
                 if (msg == NativeMethods.WM_MOUSEWHEEL && _dragging && _mode != Mode.None)
@@ -570,7 +671,7 @@ namespace WindowGrid
                 if (dbl && _mode == Mode.Resize && !_settings.LastSelection.IsEmpty)
                 {
                     _lastResizeTick = long.MinValue / 2; // kein dritter Doppeldruck
-                    SetFixed(_settings.LastSelection, "Letzte Auswahl", 0);
+                    SetFixed(_settings.LastSelection, Ui.Get(TextId.LastSelection), 0);
                     return;
                 }
             }
@@ -587,7 +688,6 @@ namespace WindowGrid
             {
                 _level = BaseLevel;
                 _centered = false;
-                DisableSnap(); // Andocken an den Rändern abschalten, solange das Raster sichtbar ist
             }
             _fixedActive = false;
             _kbActive = false;
@@ -635,7 +735,7 @@ namespace WindowGrid
             {
                 t = FracToRect(_fixedFrac);
                 hint = _fixedLabel;
-                line2 = _fixedZone > 0 ? "Ziffer " + _fixedZone + " nochmal = aus" : "Loslassen = übernehmen";
+                line2 = _fixedZone > 0 ? Ui.Get(TextId.PressZoneAgain, _fixedZone) : Ui.Get(TextId.ReleaseToApply);
             }
             else if (_mode == Mode.Resize)
             {
@@ -650,12 +750,12 @@ namespace WindowGrid
                     _sel = Rectangle.FromLTRB(Math.Min(_anchorC, c), Math.Min(_anchorR, r), Math.Max(_anchorC, c) + 1, Math.Max(_anchorR, r) + 1);
                 t = _geo.Selection(_sel.Left, _sel.Top, _sel.Right - 1, _sel.Bottom - 1);
                 if (_centered) t = CenterInGrid(t.Size);
-                hint = _centered ? "Größe anpassen · zentriert" : (_kbActive ? "Größe anpassen · Tastatur" : "Größe anpassen");
-                line2 = _sel.Width + " × " + _sel.Height + (_sel.Width * _sel.Height == 1 ? " Feld" : " Felder");
+                hint = _centered ? Ui.Get(TextId.ResizeCentered) : (_kbActive ? Ui.Get(TextId.ResizeKeyboard) : Ui.Get(TextId.Resize));
+                line2 = Ui.Get(_sel.Width * _sel.Height == 1 ? TextId.OneCell : TextId.MultipleCells, _sel.Width, _sel.Height);
                 if (_anchorFollow && !_kbActive && !_centered)
                 {
-                    hint = "Startfeld wählen";
-                    line2 = KeyNames.Get(_settings.ResizeKey) + " loslassen = Startfeld";
+                    hint = Ui.Get(TextId.ChooseStartCell);
+                    line2 = Ui.Get(TextId.ReleaseStartCell, KeyNames.Get(_settings.ResizeKey));
                 }
             }
             else
@@ -668,8 +768,8 @@ namespace WindowGrid
                     if (_centered) t = CenterInGrid(t.Size);
                     _moveTarget = t;
                 }
-                hint = _centered ? "Verschieben · zentriert" : (_kbActive ? "Verschieben · Tastatur" : "Verschieben");
-                line2 = "Position " + (t.X - _geo.WorkArea.X) + ", " + (t.Y - _geo.WorkArea.Y);
+                hint = _centered ? Ui.Get(TextId.MoveCentered) : (_kbActive ? Ui.Get(TextId.MoveKeyboard) : Ui.Get(TextId.Move));
+                line2 = Ui.Get(TextId.Position, t.X - _geo.WorkArea.X, t.Y - _geo.WorkArea.Y);
             }
             if (_hintFlash != null) hint = _hintFlash;
 
@@ -678,9 +778,9 @@ namespace WindowGrid
             _lastHint = hint;
 
             string line1 = _target.Width + " × " + _target.Height;
-            string sub = "Raster " + _geo.Columns + " × " + _geo.Rows + "  ·  Mausrad feiner/gröber  ·  1–9 Schnellzonen  ·  Pfeile";
-            if (_settings.CenterEnabled) sub += "  ·  " + KeyNames.Get(_settings.CenterKey) + " zentrieren";
-            sub += "  ·  Esc aus";
+            string sub = Ui.Get(TextId.OverlayHints, _geo.Columns, _geo.Rows);
+            if (_settings.CenterEnabled) sub += "  ·  " + Ui.Get(TextId.OverlayCenter, KeyNames.Get(_settings.CenterKey));
+            sub += "  ·  " + Ui.Get(TextId.OverlayEscape);
             _overlay.Render(_target, hint, sub, line1, line2, _settings.ShowMargins ? _geo.Margins(_target) : null);
         }
 
@@ -725,7 +825,7 @@ namespace WindowGrid
                 return;
             }
             if (!z.IsValid) return;
-            SetFixed(z.Frac, "Schnellzone " + n + (string.IsNullOrEmpty(z.Name) ? "" : " · " + z.Name), n);
+            SetFixed(z.Frac, Ui.Get(TextId.QuickZone, n) + (string.IsNullOrEmpty(z.Name) ? "" : " · " + z.DisplayName(n - 1)), n);
         }
 
         /// <summary>Umschalt+Ziffer: aktuelle Auswahl als Schnellzone speichern.</summary>
@@ -738,9 +838,9 @@ namespace WindowGrid
             if (r <= l || b <= t) return;
             QuickZone z = _settings.Zones[n - 1];
             z.Left = l; z.Top = t; z.Right = r; z.Bottom = b;
-            z.Name = "Eigene Zone " + n;
+            z.Name = Ui.Get(TextId.CustomZone, n);
             try { _settings.Save(); } catch { }
-            Flash("Als Schnellzone " + n + " gespeichert");
+            Flash(Ui.Get(TextId.QuickZoneSaved, n));
         }
 
         private void Flash(string text)
@@ -873,91 +973,6 @@ namespace WindowGrid
             return new Rectangle(x, y, w, h);
         }
 
-        // ------------------------------------------------------------------ Windows-Andocken
-
-        /// <summary>Andocken (Aero Snap und Andocklayouts) abschalten, solange das Raster sichtbar ist.</summary>
-        private static void DisableSnap()
-        {
-            if (_snapDisabled) return;
-            try
-            {
-                int on;
-                if (NativeMethods.SystemParametersInfoGet(NativeMethods.SPI_GETWINARRANGING, 0, out on, 0) && on != 0)
-                {
-                    _snapSavedOn = SnapWanted();
-                    // Ohne SPIF_UPDATEINIFILE: gilt nur bis zur Rückstellung bzw. bis zur Abmeldung
-                    if (NativeMethods.SystemParametersInfoSet(NativeMethods.SPI_SETWINARRANGING, 0, IntPtr.Zero, 0))
-                        _snapDisabled = true;
-                }
-            }
-            catch { }
-        }
-
-        /// <summary>
-        /// Andocken wieder einschalten, falls WindowGrid es abgeschaltet hat. Mit SPIF_SENDCHANGE, damit Explorer
-        /// die Änderung sicher mitbekommt (ohne SPIF_UPDATEINIFILE: die gespeicherte Einstellung bleibt unberührt).
-        /// </summary>
-        public static void RestoreSnap()
-        {
-            if (!_snapDisabled) return;
-            _snapDisabled = false;
-            try
-            {
-                uint flags = NativeMethods.SPIF_SENDCHANGE;
-                if (!SnapWanted())
-                {
-                    // Gespeicherte Einstellung ist jetzt "aus", war beim Abschalten aber "an": Windows hat den
-                    // vorübergehenden Zustand übernommen (nicht der Benutzer, das Raster war ja sichtbar) → zurückschreiben
-                    if (!_snapSavedOn) return;
-                    flags |= NativeMethods.SPIF_UPDATEINIFILE;
-                    Log.Write("Andocken", "Windows hatte „Fenster andocken“ auf Aus gespeichert – wieder auf Ein gesetzt.");
-                }
-                NativeMethods.SystemParametersInfoSet(NativeMethods.SPI_SETWINARRANGING, 1, IntPtr.Zero, flags);
-            }
-            catch { }
-        }
-
-        /// <summary>
-        /// Wächter: Ist Andocken gerade aus, in den Windows-Einstellungen aber an (und zeigt WindowGrid kein Raster),
-        /// wieder einschalten. Fängt Fälle ab, in denen das Ende des Ziehens nicht ankam oder WindowGrid
-        /// zuvor hart beendet wurde.
-        /// </summary>
-        public static void RepairSnap()
-        {
-            if (_snapDisabled) return;
-            try
-            {
-                int on;
-                if (!NativeMethods.SystemParametersInfoGet(NativeMethods.SPI_GETWINARRANGING, 0, out on, 0)) return;
-                if (on != 0) { _repairLogged = false; return; }
-                if (!SnapWanted()) return;
-                // Wert steht in uiParam (nicht pvParam) – mit pvParam blieb das Andocken aus
-                NativeMethods.SystemParametersInfoSet(NativeMethods.SPI_SETWINARRANGING, 1, IntPtr.Zero, NativeMethods.SPIF_SENDCHANGE);
-                int now;
-                bool ok = NativeMethods.SystemParametersInfoGet(NativeMethods.SPI_GETWINARRANGING, 0, out now, 0) && now != 0;
-                if (!_repairLogged)
-                {
-                    _repairLogged = true;
-                    Log.Write("Andocken", ok ? "War noch ausgeschaltet – wieder eingeschaltet." : "War noch ausgeschaltet – Einschalten fehlgeschlagen.");
-                }
-            }
-            catch { }
-        }
-
-        /// <summary>Gespeicherte Windows-Einstellung "Fenster andocken" (HKCU\Control Panel\Desktop\WindowArrangementActive).</summary>
-        private static bool SnapWanted()
-        {
-            try
-            {
-                using (RegistryKey key = Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop"))
-                {
-                    object v = key != null ? key.GetValue("WindowArrangementActive") : null;
-                    return v == null || Convert.ToString(v).Trim() != "0";
-                }
-            }
-            catch { return true; }
-        }
-
         private void ExitGridMode()
         {
             _mode = Mode.None;
@@ -967,7 +982,6 @@ namespace WindowGrid
             _hintFlash = null;
             _lastHint = null;
             if (_flashTimer != null) _flashTimer.Stop();
-            RestoreSnap();
             _level = BaseLevel;
             _geo = null;
             _target = Rectangle.Empty;
@@ -1073,13 +1087,32 @@ namespace WindowGrid
             return r.ToRectangle();
         }
 
-        private static void ApplyWindowRect(IntPtr hwnd, Rectangle visible)
+        private static bool WindowsKeepsDrop(IntPtr hwnd, Point releasePoint)
         {
-            if (!NativeMethods.IsWindow(hwnd)) return;
-            if (NativeMethods.IsZoomed(hwnd)) NativeMethods.ShowWindow(hwnd, NativeMethods.SW_RESTORE);
+            if (NativeMethods.IsZoomed(hwnd) || NativeMethods.IsIconic(hwnd)) return true;
+
+            bool arranged;
+            if (NativeMethods.TryIsWindowArranged(hwnd, out arranged)) return arranged;
+
+            // Windows 10 before 1903 has no IsWindowArranged. Yield at monitor edges when Snap is enabled.
+            IntPtr monitor = NativeMethods.MonitorFromPoint(new NativeMethods.POINT(releasePoint.X, releasePoint.Y), NativeMethods.MONITOR_DEFAULTTONEAREST);
+            var info = new NativeMethods.MONITORINFO { cbSize = Marshal.SizeOf(typeof(NativeMethods.MONITORINFO)) };
+            if (!NativeMethods.GetMonitorInfo(monitor, ref info)) return false;
+            Rectangle bounds = info.rcMonitor.ToRectangle();
+            if (releasePoint.X > bounds.Left + 1 && releasePoint.X < bounds.Right - 2 && releasePoint.Y > bounds.Top + 1) return false;
+
+            int enabled;
+            return !NativeMethods.SystemParametersInfoGet(NativeMethods.SPI_GETWINARRANGING, 0, out enabled, 0) || enabled != 0;
+        }
+
+        private static bool ApplyWindowRect(IntPtr hwnd, Rectangle visible, Point? releasePoint = null)
+        {
+            if (!NativeMethods.IsWindow(hwnd)) return false;
+            if (!releasePoint.HasValue && (NativeMethods.IsZoomed(hwnd) || NativeMethods.IsIconic(hwnd)))
+                NativeMethods.ShowWindow(hwnd, NativeMethods.SW_RESTORE);
 
             NativeMethods.RECT wr;
-            NativeMethods.GetWindowRect(hwnd, out wr);
+            if (!NativeMethods.GetWindowRect(hwnd, out wr)) return false;
             Rectangle frame = GetVisibleFrame(hwnd);
             int l = frame.Left - wr.Left;
             int t = frame.Top - wr.Top;
@@ -1090,7 +1123,9 @@ namespace WindowGrid
             if (r < 0 || r > 64) r = 0;
             if (b < 0 || b > 64) b = 0;
 
-            NativeMethods.SetWindowPos(hwnd, IntPtr.Zero,
+            if (releasePoint.HasValue && WindowsKeepsDrop(hwnd, releasePoint.Value)) return false;
+
+            return NativeMethods.SetWindowPos(hwnd, IntPtr.Zero,
                 visible.X - l, visible.Y - t, visible.Width + l + r, visible.Height + t + b,
                 NativeMethods.SWP_NOZORDER | NativeMethods.SWP_NOACTIVATE | NativeMethods.SWP_NOOWNERZORDER);
         }
@@ -1100,8 +1135,8 @@ namespace WindowGrid
             if (_winEventHook != IntPtr.Zero) { NativeMethods.UnhookWinEvent(_winEventHook); _winEventHook = IntPtr.Zero; }
             if (_mouseHook != IntPtr.Zero) { NativeMethods.UnhookWindowsHookEx(_mouseHook); _mouseHook = IntPtr.Zero; }
             if (_keyHook != IntPtr.Zero) { NativeMethods.UnhookWindowsHookEx(_keyHook); _keyHook = IntPtr.Zero; }
-            if (_snapGuard != null) { _snapGuard.Stop(); _snapGuard.Dispose(); _snapGuard = null; }
-            RestoreSnap();
+            CancelPendingPlacement();
+            DismissWindowPicker();
             if (_flashTimer != null) _flashTimer.Dispose();
             if (_hotkeys != null) { try { _hotkeys.Close(); } catch { } _hotkeys = null; }
             _overlay.Dispose();

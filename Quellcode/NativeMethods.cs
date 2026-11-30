@@ -19,6 +19,7 @@ namespace WindowGrid
         public const int WM_SYSKEYDOWN = 0x0104;
         public const int WM_SYSKEYUP = 0x0105;
         public const int WM_MOUSEMOVE = 0x0200;
+        public const int WM_LBUTTONUP = 0x0202;
         public const int WM_RBUTTONDOWN = 0x0204;
         public const int WM_RBUTTONUP = 0x0205;
         public const int WM_MBUTTONDOWN = 0x0207;
@@ -53,6 +54,17 @@ namespace WindowGrid
         public const int DWMWA_USE_IMMERSIVE_DARK_MODE = 20;
         public const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
         public const int DWMWA_EXTENDED_FRAME_BOUNDS = 9;
+        public const int DWMWA_CLOAKED = 14;
+        public const uint DWM_TNP_RECTDESTINATION = 0x1;
+        public const uint DWM_TNP_VISIBLE = 0x8;
+
+        public const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
+        public const int WS_THICKFRAME = 0x00040000;
+        public const int WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000;
+        public const uint GW_OWNER = 4;
+
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public delegate bool EnumWindowsProc(IntPtr hwnd, IntPtr param);
 
         public delegate IntPtr LowLevelProc(int nCode, IntPtr wParam, IntPtr lParam);
         public delegate void WinEventProc(IntPtr hWinEventHook, uint eventType, IntPtr hwnd, int idObject, int idChild, uint dwEventThread, uint dwmsEventTime);
@@ -81,6 +93,17 @@ namespace WindowGrid
             public int Right;
             public int Bottom;
             public Rectangle ToRectangle() { return Rectangle.FromLTRB(Left, Top, Right, Bottom); }
+        }
+
+        [StructLayout(LayoutKind.Sequential)]
+        public struct THUMBNAILPROPERTIES
+        {
+            public uint Flags;
+            public RECT Destination;
+            public RECT Source;
+            public byte Opacity;
+            [MarshalAs(UnmanagedType.Bool)] public bool Visible;
+            [MarshalAs(UnmanagedType.Bool)] public bool SourceClientAreaOnly;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -165,6 +188,27 @@ namespace WindowGrid
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool IsZoomed(IntPtr hWnd);
 
+        [DllImport("user32.dll", ExactSpelling = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool IsWindowArranged(IntPtr hwnd);
+
+        private static bool _hasIsWindowArranged = true;
+
+        public static bool TryIsWindowArranged(IntPtr hwnd, out bool arranged)
+        {
+            if (_hasIsWindowArranged)
+            {
+                try
+                {
+                    arranged = IsWindowArranged(hwnd);
+                    return true;
+                }
+                catch (EntryPointNotFoundException) { _hasIsWindowArranged = false; }
+            }
+            arranged = false;
+            return false;
+        }
+
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool ShowWindow(IntPtr hWnd, int nCmdShow);
@@ -215,6 +259,21 @@ namespace WindowGrid
         public static extern int DwmGetWindowAttribute(IntPtr hwnd, int dwAttribute, out RECT pvAttribute, int cbAttribute);
 
         [DllImport("dwmapi.dll")]
+        public static extern int DwmGetWindowAttribute(IntPtr hwnd, int attribute, out int value, int size);
+
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmRegisterThumbnail(IntPtr destination, IntPtr source, out IntPtr thumbnail);
+
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmQueryThumbnailSourceSize(IntPtr thumbnail, out SIZE size);
+
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmUpdateThumbnailProperties(IntPtr thumbnail, ref THUMBNAILPROPERTIES properties);
+
+        [DllImport("dwmapi.dll")]
+        public static extern int DwmUnregisterThumbnail(IntPtr thumbnail);
+
+        [DllImport("dwmapi.dll")]
         public static extern int DwmSetWindowAttribute(IntPtr hwnd, int dwAttribute, ref int pvAttribute, int cbAttribute);
 
         [DllImport("user32.dll", SetLastError = true)]
@@ -247,19 +306,12 @@ namespace WindowGrid
         [DllImport("kernel32.dll", EntryPoint = "RtlMoveMemory")]
         public static extern void CopyMemory(IntPtr dest, IntPtr src, UIntPtr count);
 
-        // Andocken (Aero Snap und Windows-11-Andocklayouts) ein-/ausschalten
+        // Fallback for Windows versions without IsWindowArranged.
         public const uint SPI_GETWINARRANGING = 0x0082;
-        public const uint SPI_SETWINARRANGING = 0x0083;
-        public const uint SPIF_UPDATEINIFILE = 0x0001;
-        public const uint SPIF_SENDCHANGE = 0x0002;
 
         [DllImport("user32.dll", EntryPoint = "SystemParametersInfo", SetLastError = true)]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool SystemParametersInfoGet(uint uiAction, uint uiParam, out int pvParam, uint fWinIni);
-
-        [DllImport("user32.dll", EntryPoint = "SystemParametersInfo", SetLastError = true)]
-        [return: MarshalAs(UnmanagedType.Bool)]
-        public static extern bool SystemParametersInfoSet(uint uiAction, uint uiParam, IntPtr pvParam, uint fWinIni);
 
         [DllImport("user32.dll")]
         public static extern short GetAsyncKeyState(int vKey);
@@ -278,6 +330,23 @@ namespace WindowGrid
         [DllImport("user32.dll")]
         [return: MarshalAs(UnmanagedType.Bool)]
         public static extern bool IsIconic(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool EnumWindows(EnumWindowsProc callback, IntPtr param);
+
+        [DllImport("user32.dll")]
+        public static extern IntPtr GetWindow(IntPtr hwnd, uint command);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern int GetWindowLong(IntPtr hwnd, int index);
+
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        public static extern int GetWindowText(IntPtr hwnd, System.Text.StringBuilder text, int length);
+
+        [DllImport("user32.dll")]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        public static extern bool SetForegroundWindow(IntPtr hwnd);
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         public static extern int GetClassName(IntPtr hWnd, System.Text.StringBuilder lpClassName, int nMaxCount);
