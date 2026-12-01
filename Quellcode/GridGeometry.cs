@@ -67,6 +67,29 @@ namespace WindowGrid
         }
 
         /// <summary>Ein einzelnes Feld als sichtbares Rechteck.</summary>
+        public Rectangle RemainingStrip(Rectangle placed)
+        {
+            Rectangle whole = Selection(0, 0, Columns - 1, Rows - 1);
+            if (!whole.Contains(placed) || placed == whole || placed.Width <= 0 || placed.Height <= 0) return Rectangle.Empty;
+
+            if (placed.Top == whole.Top && placed.Bottom == whole.Bottom)
+            {
+                if (placed.Left == whole.Left && placed.Right + Gap < whole.Right)
+                    return Rectangle.FromLTRB(placed.Right + Gap, whole.Top, whole.Right, whole.Bottom);
+                if (placed.Right == whole.Right && placed.Left - Gap > whole.Left)
+                    return Rectangle.FromLTRB(whole.Left, whole.Top, placed.Left - Gap, whole.Bottom);
+            }
+            if (placed.Left == whole.Left && placed.Right == whole.Right)
+            {
+                if (placed.Top == whole.Top && placed.Bottom + Gap < whole.Bottom)
+                    return Rectangle.FromLTRB(whole.Left, placed.Bottom + Gap, whole.Right, whole.Bottom);
+                if (placed.Bottom == whole.Bottom && placed.Top - Gap > whole.Top)
+                    return Rectangle.FromLTRB(whole.Left, whole.Top, whole.Right, placed.Top - Gap);
+            }
+
+            return Rectangle.Empty;
+        }
+
         public Rectangle Cell(int c, int r)
         {
             return Selection(c, r, c, r);

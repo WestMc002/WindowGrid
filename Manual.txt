@@ -1,0 +1,267 @@
+﻿WindowGrid 1  –  Arrange windows on a grid while dragging
+===========================================================
+
+How it works
+------------
+1. Drag a window by its title bar with the LEFT mouse button as usual.
+2. While dragging, press SPACE (the key can be changed).
+   -> The grid appears on the monitor the mouse is on.
+   As long as you hold Space, the start cell follows the mouse –
+   so you can calmly move to the top left (or any other) corner.
+   Releasing Space fixes the start cell.
+   A short tap still works: start cell = the cell under the mouse.
+   Instead of Space you can also click the RIGHT mouse button (start cell =
+   the cell under the mouse). This helps with programs that capture the
+   keyboard themselves, e.g. VMware Workstation.
+3. Move the mouse: from the start cell to the cell under the mouse, the new
+   window size is highlighted in the accent color.
+   The size in pixels and the number of cells are shown in the middle.
+4. Release the left mouse button -> the window fills exactly the highlighted cells.
+
+Moving on the grid
+------------------
+While dragging, press CTRL (the key can be changed): the window keeps its
+size and snaps to the grid lines when released.
+
+Free cells to the edge
+----------------------
+Dashed measuring lines show how many cells are free to the left, top, right and
+bottom up to the screen edge. If the same number of cells is free on the left and
+right (or top and bottom), both numbers are highlighted in the accent color –
+the window is then exactly centered. Can be turned off under Appearance.
+
+Centering
+---------
+With the grid visible, press "C" (the key can be changed): the selection or the
+window jumps exactly to the middle of the screen – the same number of cells is
+free on the left/right and top/bottom. You can keep changing the size with the
+mouse; the window stays centered. Pressing "C" again turns centering off.
+
+Finer/coarser grid with the mouse wheel
+---------------------------------------
+With the grid visible, turn the mouse wheel:
+  up   -> finer grid (twice as many cells, up to 4 times)
+  down -> coarser grid (half as many cells, down to 1/16)
+Example with 12 x 8: 3 x 2, 6 x 4, 12 x 8, 24 x 16 ... The next time you drag,
+the grid starts again with the configured size.
+
+Quick zones 1–9
+---------------
+With the grid visible, press a digit 1–9 (top row or numeric keypad): the window
+jumps to the stored zone right away, e.g. 1 = left half, 2 = right half,
+3 = middle third. Pressing the same digit again turns the zone off.
+Shift+digit saves the current selection as this zone.
+Editing: Settings -> page "Quick zones" (name and area in percent of the
+screen, with a small preview). The zones apply on every monitor and
+regardless of the grid size.
+
+Quick zones without the mouse
+-----------------------------
+Ctrl+Win+Alt+1 to 9 moves the active window directly to the quick zone –
+on the monitor it is on, without dragging it. Can be turned off under
+Settings -> Controls -> "Quick zones with Ctrl+Win+Alt+1–9".
+
+Grid per monitor
+----------------
+Settings -> page "Grid" -> "Grid per monitor": for each connected monitor
+you can turn on a grid of its own (columns/rows), e.g. for a portrait or a
+very wide screen. Monitors without a grid of their own use the values
+"Columns" and "Rows" above.
+
+Exceptions
+----------
+Settings -> page "General" -> "Exceptions": for the programs entered there,
+WindowGrid shows no grid and does not move them with the keyboard shortcuts – e.g.
+games or programs that need the Space key themselves while dragging. Enter the
+program name without ".exe", several separated by semicolons. Programs that are
+currently open can be added with a click.
+
+Fine-tuning with the arrow keys
+-------------------------------
+With the grid visible:
+  Arrow keys          -> move the selection by one cell
+  Shift+arrow keys    -> make the selection one cell larger/smaller (right/bottom)
+In move mode, the arrow keys move the window by one cell.
+As soon as the mouse moves into another cell, the mouse takes over again.
+
+Repeat the last selection
+-------------------------
+Press the resize key (default: Space) twice quickly: the window goes exactly
+to the area where a window was placed last. This lets you arrange several
+windows the same way quickly. The last selection is kept even after a
+restart.
+
+Fill the rest of the screen
+---------------------------
+If, after releasing, a window fills the whole height at the left or right edge
+(or the whole width at the top or bottom), a free strip remains next to it. In
+this strip, WindowGrid shows a choice of the other open windows with a preview.
+Clicking a window places it exactly in the free area. With many windows, use the
+arrows at the top to page through them. Esc or a click elsewhere closes the
+choice without changing anything. Windows from the exception list are not
+offered; without administrator rights, neither are windows of programs running
+as administrator.
+
+Windows snap layouts
+--------------------
+Windows 11 shows its own snap layouts when you drag a window to the top edge of
+the screen. To keep them from overlapping the grid, click "Open …" next to
+"Windows snap layouts" in the WindowGrid settings. This opens
+Settings -> System -> Multitasking. There, clear the option "Show snap layouts
+when I drag a window to the top of my screen". It takes effect immediately.
+WindowGrid turns off snapping at the screen edges only while the grid is
+visible. The saved Windows setting stays unchanged. If snapping is still off
+afterwards (e.g. because WindowGrid was terminated), WindowGrid turns it back on
+after a few seconds – unless it is turned off in Windows.
+
+More keys while the grid is visible
+-----------------------------------
+- Press the same key again        -> grid off, keep dragging normally
+  (same for a second click with the right mouse button)
+- Press the other key             -> switch between resize/move
+- Esc                             -> grid off (a second Esc cancels the drag)
+- Mouse to another monitor        -> the grid moves along
+
+Updates
+-------
+Shortly after every start (after about 15 seconds), WindowGrid quietly checks
+GitHub for a new version; if WindowGrid keeps running, it looks again every
+6 hours (then at most once a day):
+https://github.com/WestMc002/WindowGrid/releases
+If there is one, you will see
+  - a notification in the notification area (clicking it starts the update),
+  - at the top of the tray menu the item "Install update <version> …",
+  - at the top of the settings window a bar with "Update now",
+    "Release page" and "Later".
+"Update now" downloads the ZIP from GitHub, exits WindowGrid, replaces
+WindowGrid.exe and the manual (Anleitung.txt, Manual.txt) and restarts WindowGrid.
+The settings (WindowGrid.ini) are kept. Updates are signed: every release comes
+with a signed checksum (WindowGrid-<version>.manifest). WindowGrid only installs
+if the signature comes from the publisher and the checksum (SHA-256) of the
+download matches; otherwise the About window shows e.g. "Unsigned." and only the
+release page opens. Only one update runs at a time, and only WindowGrid.exe,
+Anleitung.txt and Manual.txt are taken over; if anything fails, the previous
+version stays. With the first update to a version with an English manual,
+Manual.txt is not copied yet (the update still runs with the previous version),
+only with the next update; until then WindowGrid opens the German manual.
+If an update was not completed (e.g. power failure), WindowGrid offers to restore
+the previous version with the next update and restarts afterwards.
+If WindowGrid is in a folder without write access (e.g. under Program Files),
+Windows asks once for administrator rights; WindowGrid still restarts with
+normal rights afterwards.
+In the project folder (with Erstellen.bat), nothing is replaced automatically –
+the release page opens instead.
+In the "About WindowGrid" window, "Updates" shows the status (up to date, new
+version or error) and the date of the last check. Next to it, "Check now"
+checks right away; if there is a new version, it shows "Update" instead.
+If there is an error, a short message appears; "Details" expands the full text.
+The "Check automatically" switch turns the check off.
+
+Update automatically (switch in the "About WindowGrid" window, off by default,
+only together with "Check automatically"): if the check finds a new version, it
+is installed without asking – but only when WindowGrid is not busy (no window is
+being dragged, no unsaved settings, no dialog open); otherwise it tries again
+every 5 minutes. WindowGrid then restarts by itself, in the notification area or
+with the settings window open if it was open before. If WindowGrid is under
+"Program Files", Windows asks for administrator rights with every update.
+Only the program version is transmitted (required by GitHub), no personal data.
+
+Tray icon (bottom right next to the clock)
+------------------------------------------
+- Left click        -> Settings
+- Right click       -> Windows 11 style menu: status at the top (Active/Paused,
+                       ADMIN label), below it Settings, Pause and Start with
+                       Windows (as switches), Restart as administrator (only
+                       without administrator rights), About WindowGrid, Exit
+- Clicking the version number in the settings window also opens "About WindowGrid"
+  (logo, version, manual, folder with the backups).
+- Starting the program again also opens the settings.
+
+Settings
+--------
+On the left, the navigation with the pages Grid, Controls, Quick zones, Appearance
+and General. The button with the three lines at the top left collapses or expands
+the navigation, the pin pins it. When not pinned, it also expands when the mouse
+rests on it briefly. At the bottom of the navigation: "Tools" (About, manual,
+error log, export/import, defaults) and "Exit" (exits WindowGrid completely).
+Changes on all pages only take effect after "Save" at the bottom right – nothing
+is lost when switching pages.
+
+- Columns / Rows    : grid size (1 to 100)
+- Gap               : space between the windows and to the screen edge (px)
+- Controls          : freely assign the keys for "Resize", "Move" and "Center",
+                      edit quick zones 1–9
+                      (click the key field, press the desired key) and turn them on/off
+- Dimming           : how much the screen behind the grid is darkened
+- Color             : Windows accent color or a custom color
+- Free cells        : show/hide the measuring lines to the screen edge
+- Start with Windows (entry under HKCU\...\Run)
+- Language          : Automatic (from the Windows display language: German on a
+                      German Windows, Slovak on a Slovak one, otherwise English),
+                      Deutsch, English or Slovenčina. Takes effect right after
+                      "Save". The manual opens in German (Anleitung.txt) or in
+                      English (Manual.txt). The error log stays in German.
+- Windows snap layouts: opens the Windows setting to turn off the snap layouts
+- Tools -> Export/Import settings: writes the settings to a file or reads them
+  back, e.g. for a second PC. Imported values only take effect after "Save".
+- Save keeps the window open and briefly shows "Saved". If the window is
+  closed with the X while there are unsaved changes, WindowGrid asks.
+- Autostart always runs without administrator rights (entry under
+  HKCU\...\Run). If the task "WindowGrid" from an earlier version still exists
+  in the Task Scheduler, WindowGrid offers to remove it at startup.
+  In the About window, "Privileges" shows whether WindowGrid is currently running
+  as administrator.
+
+The settings are stored in "%LOCALAPPDATA%\WindowGrid\WindowGrid.ini" (as with
+the other programs). A WindowGrid.ini of earlier versions next to the EXE is moved
+there automatically at the first start.
+Errors (e.g. during an update or autostart) are written by WindowGrid to
+"%LOCALAPPDATA%\WindowGrid\Fehler.log".
+
+Building
+--------
+Exit WindowGrid from the tray menu, then double-click Erstellen.bat. It
+  1. waits until WindowGrid has exited,
+  2. increases the version automatically (1.<minor>.<year>.<monthday>;
+     minor = highest existing + 1) and creates Quellcode\VersionInfo.cs,
+  3. compiles with the C# compiler included in Windows (.NET Framework 4.x),
+     first as WindowGrid.neu.exe – if there are errors, the old EXE is kept,
+  4. moves the previous EXE to Backup\WindowGrid v<old version>,
+  5. asks whether to create the screenshots for GitHub again
+     (no answer within 10 seconds = no, see below),
+  6. starts the new WindowGrid,
+  7. backs up the complete project to Backup\WindowGrid v<version>.
+The compiler messages are in Erstellen.log. With the parameter /nopause the
+window closes at the end without a key press.
+
+Screenshots for GitHub
+----------------------
+WindowGrid.exe --screenshots [target folder] creates the images for the README
+(default: folder Screenshots next to the EXE), each in light and dark:
+settings (hell.png/dunkel.png), tray menu, quick zones, About window as well as
+the grid and the centered grid over a sample desktop. The default settings are
+used, always with the German interface; your own WindowGrid.ini, the autostart and
+the screen content stay untouched. Do not use the mouse and keyboard while the
+images are taken. Errors are written to Screenshots\Fehler.txt.
+
+Folders
+-------
+Quellcode                C# source code (gets compiled)
+Resources                program icon and GS logo (embedded in the EXE)
+Screenshots              images for the README on GitHub (WindowGrid.exe --screenshots)
+Design\Icon-Vorschläge   alternative logos (ICO + PNG) with an overview
+Backup                   backups for each version
+Erstellen.log            compiler messages of the last build
+
+Notes
+-----
+- Windows of programs running as administrator (e.g. Task Manager) can only be
+  arranged by WindowGrid if it runs with administrator rights itself. When you
+  drag such a window, WindowGrid asks whether to restart with administrator
+  rights (every time you drag such a window). You can also do this at any time
+  with "Restart as administrator" in the tray menu. The rights only last until
+  WindowGrid exits; the next time Windows starts, WindowGrid runs normally again.
+- Please exit the old version and remove its autostart (Task Scheduler,
+  task "WindowGrid"), otherwise both programs react.
+- English and Slovak translation of the interface and the window choice for the
+  rest of the screen: contributed by Vaso73.

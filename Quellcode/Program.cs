@@ -30,10 +30,12 @@ namespace WindowGrid
             {
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
+                Ui.Language = UiLanguage.DE; // Screenshots für GitHub immer deutsch
                 string dir = shot + 1 < args.Length ? args[shot + 1] : System.IO.Path.Combine(AppInfo.ExeDirectory, "Screenshots");
                 return Demo.RunScreenshots(dir) ? 0 : 1;
             }
 
+            Ui.Language = Ui.ResolveLanguage(UiLanguage.Auto);
             bool afterUpdate = Array.Exists(args, a => string.Equals(a, "--nach-update", StringComparison.OrdinalIgnoreCase));
             // ab 1.68 folgt die Versuchskennung (32 Hex-Zeichen): nur das Ergebnis genau dieses Versuchs lesen
             int at = Array.FindIndex(args, a => string.Equals(a, "--nach-update", StringComparison.OrdinalIgnoreCase));
@@ -81,8 +83,11 @@ namespace WindowGrid
                 {
                     Log.Write("Start", "Neustart abgebrochen – die bisherige Instanz läuft noch.");
                     if (OldInstanceUnclear)
-                        MessageBox.Show("Update nicht installiert – die bisherige WindowGrid-Instanz hat sich nicht beendet.\n\n" +
-                            "WindowGrid läuft in der bisherigen Version weiter.", "WindowGrid", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    {
+                        Settings saved = Settings.LoadFrom(Settings.DataPath);
+                        if (saved != null) Ui.Language = Ui.ResolveLanguage(saved.Language);
+                        MessageBox.Show(Ui.Get(TextId.UpdateOldDidNotExit), "WindowGrid", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    }
                 }
                 return 0;
             }
@@ -102,7 +107,7 @@ namespace WindowGrid
                 {
                     GridEngine.RestoreSnap();
                     Log.Write("Unerwarteter Fehler", e.Exception);
-                    MessageBox.Show("Unerwarteter Fehler:\n\n" + e.Exception.Message, "WindowGrid",
+                    MessageBox.Show(Ui.Get(TextId.UnexpectedError) + e.Exception.Message, "WindowGrid",
                         MessageBoxButtons.OK, MessageBoxIcon.Error);
                 };
                 // /tray: nach dem Update nur im Infobereich starten (Fenster war vorher zu)

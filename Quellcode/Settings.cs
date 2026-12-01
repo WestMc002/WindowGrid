@@ -25,6 +25,24 @@ namespace WindowGrid
             get { return Path.GetDirectoryName(Application.ExecutablePath); }
         }
 
+        public const string ManualGerman = "Anleitung.txt", ManualEnglish = "Manual.txt";
+
+        /// <summary>
+        /// Anleitung in der eingestellten Sprache: Deutsch = Anleitung.txt, sonst Manual.txt. Fehlt die Datei
+        /// (z. B. nach dem ersten Update, siehe UpdateCheck), die andere Sprache.
+        /// </summary>
+        public static string ManualPath
+        {
+            get
+            {
+                bool german = Ui.Language == UiLanguage.DE;
+                string path = Path.Combine(ExeDirectory, german ? ManualGerman : ManualEnglish);
+                if (File.Exists(path)) return path;
+                string other = Path.Combine(ExeDirectory, german ? ManualEnglish : ManualGerman);
+                return File.Exists(other) ? other : path;
+            }
+        }
+
         /// <summary>
         /// Version für die Anzeige. In den Screenshots (--screenshots) nur Haupt.Neben, damit sich die Bilder
         /// nicht mit jedem Build ändern.
@@ -67,6 +85,7 @@ namespace WindowGrid
         public RectangleF LastSelection = RectangleF.Empty; // in % des Arbeitsbereichs
         public bool Paused = false;
         public bool FirstRun = true;
+        public UiLanguage Language = UiLanguage.Auto;
         public bool NavPinned = true;   // Navigation im Einstellungsfenster angepinnt (ausgeklappt)
         public bool UpdateCheck = true;           // kurz nach jedem Start (und alle 6 Stunden) auf GitHub nach neuen Versionen sehen
         public bool AutoInstall = false;          // neue Version ohne Rückfrage installieren, sobald WindowGrid nicht beschäftigt ist
@@ -106,6 +125,7 @@ namespace WindowGrid
             UpdateCheck = o.UpdateCheck; LastUpdateCheck = o.LastUpdateCheck; AutoInstall = o.AutoInstall;
             ZoneHotkeys = o.ZoneHotkeys;
             NavPinned = o.NavPinned;
+            Language = o.Language;
             Excluded = o.Excluded ?? "";
             Monitors = new List<MonitorGrid>();
             foreach (MonitorGrid m in o.Monitors) Monitors.Add(m.Clone());
@@ -297,6 +317,8 @@ namespace WindowGrid
                 s.Paused = GetBool(values, "Pausiert", s.Paused);
                 s.FirstRun = GetBool(values, "ErsterStart", s.FirstRun);
                 s.NavPinned = GetBool(values, "NavigationAngepinnt", s.NavPinned);
+                string language;
+                if (values.TryGetValue("Sprache", out language) || values.TryGetValue("Language", out language)) s.Language = Ui.ParseLanguage(language);
                 s.UpdateCheck = GetBool(values, "UpdatesPruefen", s.UpdateCheck);
                 s.AutoInstall = GetBool(values, "AutomatischAktualisieren", s.AutoInstall);
                 string lastCheck;
@@ -350,7 +372,7 @@ namespace WindowGrid
             }
         }
 
-        public void Save()
+        public bool Save()
         {
             string text = ToIni();
             string[] targets = _filePath != null && _filePath != DataPath ? new[] { DataPath, _filePath } : new[] { DataPath };
@@ -362,11 +384,12 @@ namespace WindowGrid
                     Directory.CreateDirectory(Path.GetDirectoryName(t));
                     File.WriteAllText(t, text, new UTF8Encoding(false));
                     _filePath = t;
-                    return;
+                    return true;
                 }
                 catch (Exception ex) { last = ex; }
             }
             Log.Write("Einstellungen speichern", last);
+            return false;
         }
 
         /// <summary>Einstellungen in eine andere Datei schreiben (Export).</summary>
@@ -400,6 +423,8 @@ namespace WindowGrid
             sb.AppendLine("AbstaendeAnzeigen=" + B(ShowMargins));
             sb.AppendLine("Animation=" + B(Animate));
             sb.AppendLine("[Allgemein]");
+            sb.AppendLine("; Sprache der Oberfläche: Auto (nach Windows), DE, EN oder SK");
+            sb.AppendLine("Sprache=" + Language);
             sb.AppendLine("Pausiert=" + B(Paused));
             sb.AppendLine("AlteAufgabeBehalten=" + B(KeepOldTask));
             sb.AppendLine("; Beim Start auf GitHub nach einer neuen Version sehen, höchstens einmal täglich (1 = ja)");
@@ -527,19 +552,32 @@ namespace WindowGrid
             get { return Right > Left && Bottom > Top; }
         }
 
+        private static readonly TextId[] DefaultNames =
+        {
+            TextId.ZoneLeftHalf, TextId.ZoneRightHalf, TextId.ZoneMiddleThird,
+            TextId.ZoneLeftThird, TextId.ZoneRightThird, TextId.ZoneLeftTwoThirds,
+            TextId.ZoneRightTwoThirds, TextId.ZoneCenter, TextId.ZoneFullScreen
+        };
+
+        public string DisplayName(int index)
+        {
+            TextId id = DefaultNames[index];
+            return Name == Ui.German(id) ? Ui.Get(id) : Name;
+        }
+
         public static QuickZone[] Defaults()
         {
             return new QuickZone[]
             {
-                new QuickZone("Linke Hälfte", 0, 0, 50, 100),
-                new QuickZone("Rechte Hälfte", 50, 0, 100, 100),
-                new QuickZone("Mittleres Drittel", 33, 0, 67, 100),
-                new QuickZone("Linkes Drittel", 0, 0, 33, 100),
-                new QuickZone("Rechtes Drittel", 67, 0, 100, 100),
-                new QuickZone("Linke zwei Drittel", 0, 0, 67, 100),
-                new QuickZone("Rechte zwei Drittel", 33, 0, 100, 100),
-                new QuickZone("Mitte", 20, 10, 80, 90),
-                new QuickZone("Ganzer Bildschirm", 0, 0, 100, 100)
+                new QuickZone(Ui.German(DefaultNames[0]), 0, 0, 50, 100),
+                new QuickZone(Ui.German(DefaultNames[1]), 50, 0, 100, 100),
+                new QuickZone(Ui.German(DefaultNames[2]), 33, 0, 67, 100),
+                new QuickZone(Ui.German(DefaultNames[3]), 0, 0, 33, 100),
+                new QuickZone(Ui.German(DefaultNames[4]), 67, 0, 100, 100),
+                new QuickZone(Ui.German(DefaultNames[5]), 0, 0, 67, 100),
+                new QuickZone(Ui.German(DefaultNames[6]), 33, 0, 100, 100),
+                new QuickZone(Ui.German(DefaultNames[7]), 20, 10, 80, 90),
+                new QuickZone(Ui.German(DefaultNames[8]), 0, 0, 100, 100)
             };
         }
 

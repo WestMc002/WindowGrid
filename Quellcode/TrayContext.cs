@@ -64,6 +64,7 @@ namespace WindowGrid
             GC.KeepAlive(h);
 
             _settings = Settings.Load();
+            Ui.Language = Ui.ResolveLanguage(_settings.Language);
             _appIcon = LoadIcon(32);
             _trayIcon = LoadIcon(SystemInformation.SmallIconSize.Width);
             _trayIconPaused = MakeGrayIcon(_trayIcon);
@@ -107,8 +108,8 @@ namespace WindowGrid
             {
                 _settings.FirstRun = false;
                 _settings.Save();
-                _tray.ShowBalloonTip(6000, "WindowGrid läuft",
-                    "Fenster ziehen und dabei „" + KeyNames.Get(_settings.ResizeKey) + "“ drücken – das Raster erscheint.",
+                _tray.ShowBalloonTip(6000, Ui.Get(TextId.AppRunning),
+                    Ui.Get(TextId.FirstRunHint, KeyNames.Get(_settings.ResizeKey)),
                     ToolTipIcon.Info);
             }
             WarnIfOldVersionRunning();
@@ -119,14 +120,14 @@ namespace WindowGrid
                 string result = Updater.LastResult(Program.UpdateAttempt);
                 // kurze, verständliche Meldung; der technische Text steht im Fehlerprotokoll
                 if (result != null && result.StartsWith("OK "))
-                    _tray.ShowBalloonTip(6000, "WindowGrid aktualisiert", "Version " + result.Substring(2).Trim() + " ist installiert.", ToolTipIcon.Info);
+                    _tray.ShowBalloonTip(6000, Ui.Get(TextId.AppUpdated), Ui.Get(TextId.VersionInstalled, result.Substring(2).Trim()), ToolTipIcon.Info);
                 else if (result != null && result.StartsWith("ZURUECK"))
-                    _tray.ShowBalloonTip(6000, "Vorherige Version wiederhergestellt", "Das Update kann jetzt erneut installiert werden.", ToolTipIcon.Info);
+                    _tray.ShowBalloonTip(6000, Ui.Get(TextId.PreviousVersionRestored), Ui.Get(TextId.RetryUpdateHint), ToolTipIcon.Info);
                 else if (result != null)
                 {
                     Log.Write("Update", result);
-                    _tray.ShowBalloonTip(8000, "Update nicht installiert",
-                        "Die bisherige Version läuft weiter. Einzelheiten stehen im Fehlerprotokoll.", ToolTipIcon.Warning);
+                    _tray.ShowBalloonTip(8000, Ui.Get(TextId.UpdateNotInstalled),
+                        Ui.Get(TextId.UpdateLogHint), ToolTipIcon.Warning);
                 }
                 // Einstellungen waren vor dem Update offen: wieder öffnen
                 if (!trayOnly) _invoker.BeginInvoke((MethodInvoker)ShowSettings);
@@ -167,15 +168,14 @@ namespace WindowGrid
                     if (!Updater.CanInstall()) return;
                     Updater.InstallSilently(_invoker, trayOnly, delegate (string error)
                     {
-                        MessageBox.Show("Update nicht installiert – WindowGrid läuft in der bisherigen Version weiter.\n\n" + error,
+                        MessageBox.Show(Ui.Get(TextId.UpdateFailedRunning, error),
                             AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     });
                 });
             if (Program.OldInstanceUnclear && !Demo.Active)
                 _invoker.BeginInvoke((MethodInvoker)delegate
                 {
-                    MessageBox.Show("Update nicht installiert – die bisherige WindowGrid-Instanz hat sich nicht nachweislich beendet.\n\n" +
-                        "WindowGrid läuft in der bisherigen Version weiter. Das Update kann später erneut gestartet werden.",
+                    MessageBox.Show(Ui.Get(TextId.UpdateOldStillRunning),
                         AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 });
             _autoRetry = new System.Windows.Forms.Timer();
@@ -259,12 +259,9 @@ namespace WindowGrid
 
         private void AskRestartAsAdmin()
         {
-            string who = string.IsNullOrEmpty(_adminWindow) ? "Dieses Fenster gehört" : "Das Fenster von „" + _adminWindow + "“ gehört";
+            string who = string.IsNullOrEmpty(_adminWindow) ? Ui.Get(TextId.ElevatedWindow) : Ui.Get(TextId.ElevatedProgram, _adminWindow);
             DialogResult r = MessageBox.Show(
-                who + " zu einem Programm, das mit Administratorrechten läuft. Solche Fenster kann WindowGrid nur " +
-                "anordnen, wenn es selbst mit Administratorrechten läuft.\n\n" +
-                "Das gilt nur bis zum nächsten Beenden von WindowGrid; beim nächsten Windows-Start läuft es wieder normal.\n\n" +
-                "WindowGrid jetzt mit Administratorrechten neu starten?",
+                who + " " + Ui.Get(TextId.ConfirmAdminRestart),
                 "WindowGrid", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
             if (r != DialogResult.Yes) return;
             RestartElevated();
@@ -275,7 +272,7 @@ namespace WindowGrid
         {
             if (_form != null && !_form.IsDisposed && _form.HasChanges())
             {
-                MessageBox.Show("Bitte zuerst die Einstellungen speichern oder verwerfen.", "WindowGrid",
+                MessageBox.Show(Ui.Get(TextId.SaveOrDiscardFirst), "WindowGrid",
                     MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return false;
             }
@@ -287,14 +284,13 @@ namespace WindowGrid
         private void AskOldTask(OldTask task)
         {
             bool own = Autostart.IsOwnExe(task);
-            string cmds = task.Commands.Count > 0 ? string.Join("\n", task.Commands.ToArray()) : "(keine Aktion)";
+            string cmds = task.Commands.Count > 0 ? string.Join("\n", task.Commands.ToArray()) : Ui.Get(TextId.NoTaskAction);
             string text =
-                "In der Aufgabenplanung gibt es noch die Aufgabe „WindowGrid“ aus einer früheren Version" +
-                (task.Highest ? " (startet mit Administratorrechten)" : "") + ":\n\n" + cmds +
-                (task.User.Length > 0 ? "\nBenutzer: " + task.User : "") +
-                (own ? "" : "\n\nDie Aufgabe startet nicht nur dieses WindowGrid – bitte genau prüfen.") +
-                "\n\nWindowGrid startet nicht mehr mit Administratorrechten, der Autostart läuft jetzt ohne Aufgabe. " +
-                "Windows fragt zum Entfernen einmal nach Administratorrechten.\n\nAufgabe jetzt entfernen?";
+                Ui.Get(TextId.OldScheduledTask) +
+                (task.Highest ? Ui.Get(TextId.TaskElevated) : "") + ":\n\n" + cmds +
+                (task.User.Length > 0 ? Ui.Get(TextId.TaskUser) + task.User : "") +
+                (own ? "" : Ui.Get(TextId.CheckTaskAction)) +
+                Ui.Get(TextId.ConfirmTaskRemoval);
             DialogResult r = MessageBox.Show(text, "WindowGrid", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
                 own ? MessageBoxDefaultButton.Button1 : MessageBoxDefaultButton.Button2);
             if (r == DialogResult.Yes)
@@ -302,12 +298,11 @@ namespace WindowGrid
                 if (Autostart.RemoveOldTask(task))
                 {
                     if (!Autostart.Set(true))
-                        MessageBox.Show("Die Aufgabe ist entfernt, aber der Autostart konnte nicht eingerichtet werden.",
+                        MessageBox.Show(Ui.Get(TextId.TaskRemovedAutostartFailed),
                             "WindowGrid", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
                 else
-                    MessageBox.Show("Die Aufgabe wurde nicht entfernt (Nachfrage abgebrochen oder Aufgabe inzwischen verändert). " +
-                        "WindowGrid fragt beim nächsten Start erneut.",
+                    MessageBox.Show(Ui.Get(TextId.TaskRemovalFailed),
                         "WindowGrid", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             else
@@ -319,7 +314,7 @@ namespace WindowGrid
 
         private bool BusyForUpdate()
         {
-            if (_engine.Dragging) return true;
+            if (_engine.Dragging || _engine.ChoosingWindow) return true;
             if (_form != null && !_form.IsDisposed && _form.HasChanges()) return true;
             foreach (Form f in Application.OpenForms) if (f.Modal) return true; // Info-Fenster, Rückfragen …
             if (_menu.Visible) return true;
@@ -338,8 +333,8 @@ namespace WindowGrid
             if (r == null || r.Version == _notifiedVersion) return;
             _notifiedVersion = r.Version;
             _balloonIsUpdate = true;
-            _tray.ShowBalloonTip(10000, "WindowGrid " + r.Version + " ist verfügbar",
-                "Installiert ist " + AppInfo.Version + ". Klicken, um jetzt zu aktualisieren.", ToolTipIcon.Info);
+            _tray.ShowBalloonTip(10000, Ui.Get(TextId.UpdateBalloonTitle, r.Version),
+                Ui.Get(TextId.UpdateBalloonText, AppInfo.Version), ToolTipIcon.Info);
         }
 
         private static string ShortVersion
@@ -423,7 +418,7 @@ namespace WindowGrid
             header.Title = "WindowGrid";
             header.Badge = !Demo.Active && Autostart.IsElevated ? "ADMIN" : null;
             header.Version = "v" + ShortVersion;
-            header.Status = _settings.Paused ? "Pausiert" : "Aktiv · Fenster ziehen + " + KeyNames.Get(_settings.ResizeKey);
+            header.Status = _settings.Paused ? Ui.Get(TextId.Paused) : Ui.Get(TextId.TrayActive, KeyNames.Get(_settings.ResizeKey));
             header.StatusColor = _settings.Paused ? Color.FromArgb(150, 150, 150) : Color.FromArgb(34, 160, 80);
             header.Size = header.GetPreferredSize(Size.Empty);
             _menu.Items.Add(header);
@@ -433,7 +428,7 @@ namespace WindowGrid
             ReleaseInfo update = Demo.Active ? null : Updater.Available;
             if (update != null)
             {
-                GlyphMenuItem upd = Item("Update auf " + update.Version + " installieren …", MenuHelper.Download,
+                GlyphMenuItem upd = Item(Ui.Get(TextId.InstallVersion, update.Version), MenuHelper.Download,
                     delegate { Updater.InstallInteractive(VisibleForm, _invoker, null); });
                 upd.Font = new Font(_menu.Font, FontStyle.Bold);
                 _menu.Items.Add(upd);
@@ -441,34 +436,34 @@ namespace WindowGrid
             }
 
             // ---------- Einträge ----------
-            GlyphMenuItem settings = Item("Einstellungen …", MenuHelper.Settings, ShowSettings);
+            GlyphMenuItem settings = Item(Ui.Get(TextId.SettingsMenu), MenuHelper.Settings, ShowSettings);
             settings.Font = new Font(_menu.Font, FontStyle.Bold);
             _menu.Items.Add(settings);
 
-            GlyphMenuItem pause = Item("Pausieren", MenuHelper.Pause, delegate { SetPaused(!_settings.Paused); });
+            GlyphMenuItem pause = Item(Ui.Get(TextId.Pause), MenuHelper.Pause, delegate { SetPaused(!_settings.Paused); });
             MakeToggle(pause, _settings.Paused);
             _menu.Items.Add(pause);
 
             bool autoOn = Demo.Active || Autostart.IsEnabled;
-            GlyphMenuItem auto = Item("Mit Windows starten", MenuHelper.Startup, delegate
+            GlyphMenuItem auto = Item(Ui.Get(TextId.StartWithWindows), MenuHelper.Startup, delegate
             {
                 if (!Autostart.Set(!autoOn))
-                    MessageBox.Show("Der Autostart konnte nicht geändert werden.", "WindowGrid", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    MessageBox.Show(Ui.Get(TextId.TrayAutostartFailed), "WindowGrid", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             });
             MakeToggle(auto, autoOn);
             _menu.Items.Add(auto);
             if (!Autostart.IsElevated)
-                _menu.Items.Add(Item("Mit Administratorrechten neu starten", MenuHelper.Shield, delegate
+                _menu.Items.Add(Item(Ui.Get(TextId.RestartAsAdmin), MenuHelper.Shield, delegate
                 {
                     if (!Demo.Active) RestartElevated();
                 }));
             _menu.Items.Add(new ToolStripSeparator());
 
-            _menu.Items.Add(Item("Info über WindowGrid", MenuHelper.Info, delegate
+            _menu.Items.Add(Item(Ui.Get(TextId.About), MenuHelper.Info, delegate
             {
                 AboutDialog.ShowFor(_form != null && !_form.IsDisposed && _form.Visible ? _form : null);
             }));
-            _menu.Items.Add(Item("Beenden", MenuHelper.Power, ExitApp));
+            _menu.Items.Add(Item(Ui.Get(TextId.Exit), MenuHelper.Power, ExitApp));
             // Unsichtbare Leerzeile: mehr Luft unter "Beenden" (der Innenabstand unten wird von Windows ignoriert)
             _menu.Items.Add(new MenuSpacer((int)(6 * _menuScale)));
         }
@@ -511,14 +506,15 @@ namespace WindowGrid
         private void UpdateTray()
         {
             _tray.Icon = _settings.Paused ? _trayIconPaused : _trayIcon;
-            string text = "WindowGrid – Fenster ziehen + " + KeyNames.Get(_settings.ResizeKey);
+            string text = Ui.Get(TextId.TrayDragHint, KeyNames.Get(_settings.ResizeKey));
             if (text.Length > 63) text = text.Substring(0, 63);
-            _tray.Text = _settings.Paused ? "WindowGrid (pausiert)" : text;
+            _tray.Text = _settings.Paused ? Ui.Get(TextId.TrayPaused) : text;
         }
 
         private void SetPaused(bool paused)
         {
             _settings.Paused = paused;
+            if (paused) _engine.DismissWindowPicker();
             _settings.Save();
             UpdateTray();
         }
@@ -530,6 +526,24 @@ namespace WindowGrid
                 _form = new SettingsForm(_settings, _appIcon);
                 _form.Saved += delegate (object sender, EventArgs e)
                 {
+                    SettingsForm savedForm = (SettingsForm)sender;
+                    UiLanguage language = Ui.ResolveLanguage(_settings.Language);
+                    if (Ui.Language != language)
+                    {
+                        Ui.Language = language;
+                        int page = savedForm.CurrentPage;
+                        Point position = savedForm.Location;
+                        _invoker.BeginInvoke((MethodInvoker)delegate
+                        {
+                            if (_form != savedForm || savedForm.IsDisposed) return;
+                            bool saved = savedForm.SaveSucceeded;
+                            savedForm.CloseWithoutAsking();
+                            ShowSettings();
+                            _form.Location = position;
+                            _form.SelectPage(page);
+                            _form.SetStatus(Ui.Get(saved ? TextId.Saved : TextId.AutostartFailed), saved);
+                        });
+                    }
                     UpdateTray();
                     _engine.UpdateHotkeys(); // Strg+Win+Alt+1–9 an- oder abmelden
                 };
@@ -567,8 +581,8 @@ namespace WindowGrid
             catch { }
             if (oldRunning)
             {
-                _tray.ShowBalloonTip(8000, "Alte WindowGrid-Version läuft noch",
-                    "Bitte die alte Version (2016) beenden, sonst reagieren beide Programme beim Ziehen.",
+                _tray.ShowBalloonTip(8000, Ui.Get(TextId.OldVersionRunning),
+                    Ui.Get(TextId.CloseOldVersion),
                     ToolTipIcon.Warning);
             }
         }

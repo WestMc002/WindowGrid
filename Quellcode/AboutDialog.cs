@@ -63,7 +63,7 @@ namespace WindowGrid
             _muted = dark ? Color.FromArgb(160, 160, 160) : Color.FromArgb(96, 96, 96);
             _versionText = dark ? Theme.Blend(Theme.Accent, Color.White, 0.45f) : Theme.Blend(Theme.Accent, Color.Black, 0.35f);
 
-            Text = "Info über WindowGrid";
+            Text = Ui.Get(TextId.About);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             AutoScaleMode = AutoScaleMode.None;
             // Normaler Fensterrahmen wie im Einstellungsfenster (Icon mit gleichem Abstand);
@@ -118,15 +118,15 @@ namespace WindowGrid
 
             // ---------- Karte mit Eckdaten ----------
             string built;
-            try { built = File.GetLastWriteTime(Application.ExecutablePath).ToString("dd.MM.yyyy"); }
+            try { built = Ui.Date(File.GetLastWriteTime(Application.ExecutablePath)); }
             catch { built = "-"; }
             string[,] rows =
             {
-                { "Entwickler", "Günther Schoder" },
-                { "Erstellt", built },
-                { "Farbschema", (dark ? "dunkel" : "hell") + " (folgt Windows)" },
-                { "Rechte", !Demo.Active && Autostart.IsElevated ? "Administrator" : "Standard" },
-                { "Programm", Demo.Active ? Demo.ProgramPath : AppInfo.ExeDirectory }
+                { Ui.Get(TextId.Developer), "Günther Schoder" },
+                { Ui.Get(TextId.BuildDate), built },
+                { Ui.Get(TextId.ColorScheme), (dark ? Ui.Get(TextId.Dark) : Ui.Get(TextId.Light)) + Ui.Get(TextId.FollowsWindows) },
+                { Ui.Get(TextId.Privileges), !Demo.Active && Autostart.IsElevated ? Ui.Get(TextId.Administrator) : Ui.Get(TextId.Standard) },
+                { Ui.Get(TextId.ProgramFile), Demo.Active ? Demo.ProgramPath : AppInfo.ExeDirectory }
             };
             int rowCount = rows.GetLength(0);
             Settings settings = Demo.Active || LiveSettings == null ? new Settings() : LiveSettings;
@@ -162,16 +162,16 @@ namespace WindowGrid
             y += card.Height + S(24);
 
             // ---------- Knöpfe ----------
-            DialogButton manual = new DialogButton("Anleitung", MenuHelper.Document, false, k, this);
-            manual.Click += delegate { Open(Path.Combine(AppInfo.ExeDirectory, "Anleitung.txt"), true); };
-            DialogButton backups = new DialogButton("Sicherungen", MenuHelper.Folder, false, k, this);
+            DialogButton manual = new DialogButton(Ui.Get(TextId.Manual), MenuHelper.Document, false, k, this);
+            manual.Click += delegate { Open(AppInfo.ManualPath, true); };
+            DialogButton backups = new DialogButton(Ui.Get(TextId.Backups), MenuHelper.Folder, false, k, this);
             backups.Click += delegate
             {
                 string dir = Path.Combine(AppInfo.ExeDirectory, "Backup");
                 if (!Directory.Exists(dir)) dir = AppInfo.ExeDirectory;
                 Open(dir, false);
             };
-            _close = new DialogButton("Schließen", '\0', true, k, this);
+            _close = new DialogButton(Ui.Get(TextId.Close), '\0', true, k, this);
             _close.Click += delegate { Close(); };
             int gap = S(14);
             int total = manual.Width + backups.Width + _close.Width + 2 * gap;
@@ -235,7 +235,7 @@ namespace WindowGrid
             const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
 
             Label name = new Label();
-            name.Text = "Updates";
+            name.Text = Ui.Get(TextId.Updates);
             name.ForeColor = _muted;
             name.BackColor = _card;
             name.TextAlign = ContentAlignment.MiddleLeft;
@@ -266,7 +266,7 @@ namespace WindowGrid
 
             // "Details": Wort in Akzentfarbe, klappt das Feld mit dem technischen Originaltext auf
             Label more = new Label();
-            more.Text = "Details";
+            more.Text = Ui.Get(TextId.Details);
             more.ForeColor = _versionText;
             more.BackColor = _card;
             more.UseMnemonic = false;
@@ -294,11 +294,11 @@ namespace WindowGrid
             box.Controls.Add(boxText);
             card.Controls.Add(box);
 
-            DialogButton check = new DialogButton("Jetzt prüfen", MenuHelper.Refresh, false, k, this, 30);
-            DialogButton install = new DialogButton("Aktualisieren", MenuHelper.Download, true, k, this, 30);
-            DialogButton page = new DialogButton("Release-Seite", MenuHelper.Link, false, k, this, 30);
+            DialogButton check = new DialogButton(Ui.Get(TextId.CheckNow), MenuHelper.Refresh, false, k, this, 30);
+            DialogButton install = new DialogButton(Ui.Get(TextId.Update), MenuHelper.Download, true, k, this, 30);
+            DialogButton page = new DialogButton(Ui.Get(TextId.ReleasePage), MenuHelper.Link, false, k, this, 30);
             ToolTip tip = new ModernToolTip();
-            tip.SetToolTip(install, "WindowGrid beenden, auf die neue Version aktualisieren und neu starten");
+            tip.SetToolTip(install, Ui.Get(TextId.UpdateHint));
             foreach (DialogButton b in new DialogButton[] { check, install, page })
             {
                 // rechtsbündig mit dem Schalter darunter, Oberkante uy + 8, neben beiden Textzeilen
@@ -320,13 +320,13 @@ namespace WindowGrid
             };
             card.Controls.Add(auto);
             Label autoText = new Label();
-            autoText.Text = "Automatisch prüfen";
+            autoText.Text = Ui.Get(TextId.CheckAutomatically);
             autoText.ForeColor = _text;
             autoText.BackColor = _card;
             autoText.TextAlign = ContentAlignment.MiddleLeft;
             autoText.AutoEllipsis = true;
             autoText.Cursor = Cursors.Hand;
-            autoText.Click += delegate { auto.Checked = !auto.Checked; };
+            autoText.Click += delegate { if (auto.Enabled) auto.Checked = !auto.Checked; };
             card.Controls.Add(autoText);
 
             // "Automatisch aktualisieren": nur bedienbar, wenn "Automatisch prüfen" an ist
@@ -336,15 +336,14 @@ namespace WindowGrid
             autoInstall.Checked = !Demo.Active && settings.AutoInstall;
             card.Controls.Add(autoInstall);
             Label installText = new Label();
-            installText.Text = "Automatisch aktualisieren";
+            installText.Text = Ui.Get(TextId.UpdateAutomatically);
             installText.BackColor = _card;
             installText.TextAlign = ContentAlignment.MiddleLeft;
             installText.AutoEllipsis = true;
             installText.Cursor = Cursors.Hand;
             installText.Click += delegate { if (autoInstall.Enabled) autoInstall.Checked = !autoInstall.Checked; };
             card.Controls.Add(installText);
-            string installTip = "Eine neue Version ohne Rückfrage installieren, sobald WindowGrid nicht beschäftigt ist. " +
-                "WindowGrid startet danach von selbst neu (im Infobereich, wenn das Fenster vorher zu war).";
+            string installTip = Ui.Get(TextId.AutoUpdateHint);
             tip.SetToolTip(autoInstall, installTip);
             tip.SetToolTip(installText, installTip);
             MethodInvoker syncInstall = delegate
@@ -404,7 +403,7 @@ namespace WindowGrid
                 else on = false;
                 open = on;
                 boxText.Text = moreText;
-                more.Text = open ? "Weniger" : "Details";
+                more.Text = open ? Ui.Get(TextId.ShowLess) : Ui.Get(TextId.Details);
                 box.Visible = open;
                 int d = want - boxHeight;
                 boxHeight = want;
@@ -442,7 +441,7 @@ namespace WindowGrid
             check.Click += delegate
             {
                 if (Demo.Active) return;
-                show(new UpdateStatus(UpdateKind.Checking, "Prüfe auf GitHub …", ""));
+                show(new UpdateStatus(UpdateKind.Checking, Ui.Get(TextId.CheckingGitHub), ""));
                 Updater.CheckAsync(settings, this, true, delegate (UpdateStatus st)
                 {
                     if (!IsDisposed) show(st);

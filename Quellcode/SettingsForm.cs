@@ -31,7 +31,7 @@ namespace WindowGrid
         // Maße in logischen Einheiten (× Skalierung)
         private const int NavFull = 230, NavCompact = 68;      // Navigation aus- bzw. eingeklappt
         private const int ContentW = 768;                      // 28 Rand + 712 Inhalt + 28 Rand
-        private const int HeaderH = 84, PageH = 520, FooterH = 64;
+        private const int HeaderH = 84, PageH = 532, FooterH = 64;
 
         private Stepper _cols, _rows, _gap;
         private GridPreview _preview;
@@ -42,6 +42,8 @@ namespace WindowGrid
         private Slider _dim;
         private Label _dimValue;
         private ToggleSwitch _sysAccent, _showSize, _showMargins, _animate, _autostart;
+        private ModernButton _language;
+        private ContextMenuStrip _languageMenu;
         private ColorSwatch _swatch;
         private ModernButton _btnSave, _btnCancel;
         private Label _error; // Zeile links neben den Knöpfen: rote Fehler bzw. kurz grün "Gespeichert"
@@ -74,7 +76,7 @@ namespace WindowGrid
             using (Graphics g = CreateGraphics()) _sc = g.DpiX / 96f;
 
             AutoScaleMode = AutoScaleMode.None;
-            Text = "WindowGrid – Einstellungen";
+            Text = Ui.Get(TextId.SettingsTitle);
             Icon = icon;
             // Normaler Fensterrahmen wie in Monitor Dimmer / Fensterpositionen (Icon sitzt dann
             // mit gleichem Abstand in der Titelleiste); Größe wird in OnLoad festgesetzt.
@@ -105,7 +107,7 @@ namespace WindowGrid
             show = show && r != null;
             if (show)
             {
-                _bar.Text = "Neue Version " + r.Version + " verfügbar – installiert ist " + AppInfo.Version + ".";
+                _bar.Text = Ui.Get(TextId.UpdateAvailableInstalled, r.Version, AppInfo.Version);
                 _bar.NewVersion = r.Version;
                 _bar.Installed = AppInfo.Version;
                 _bar.Invalidate();
@@ -143,7 +145,7 @@ namespace WindowGrid
             title.Location = new Point(S(80) + indent, S(18));
             Controls.Add(title);
 
-            Label subtitle = MakeLabel("Fenster beim Ziehen per Raster anordnen", 13.5f, false, true);
+            Label subtitle = MakeLabel(Ui.Get(TextId.AppDescription), 13.5f, false, true);
             subtitle.Location = new Point(S(82), S(48));
             Controls.Add(subtitle);
 
@@ -176,7 +178,7 @@ namespace WindowGrid
                 Updater.InstallInteractive(this, this, delegate (bool busy)
                 {
                     _bar.Install.Enabled = _bar.Page.Enabled = _bar.Later.Enabled = !busy;
-                    if (busy) _bar.Text = "Lade Version " + Updater.Available.Version + " …";
+                    if (busy) _bar.Text = Ui.Get(TextId.DownloadingVersion, Updater.Available.Version);
                     else ShowUpdateBar(true);
                     _bar.Invalidate();
                 });
@@ -195,68 +197,67 @@ namespace WindowGrid
             int cardX = S(28), cardW = S(712);
 
             // ================= Seite 1: Raster =================
-            Card grid = MakeCard(_pages[0], "Raster", new Rectangle(cardX, 0, cardW, S(190)));
+            Card grid = MakeCard(_pages[0], Ui.Get(TextId.Grid), new Rectangle(cardX, 0, cardW, S(190)));
             _cols = MakeStepper(1, 100, null);
             _rows = MakeStepper(1, 100, null);
             _gap = MakeStepper(0, 64, "px");
             // Werte in der linken Hälfte, rechts daneben die Vorschau
             int half = cardW - S(348);
-            AddRow(grid, "Spalten", _cols, S(54), half);
-            AddRow(grid, "Zeilen", _rows, S(96), half);
-            AddRow(grid, "Abstand", _gap, S(138), half);
+            AddRow(grid, Ui.Get(TextId.Columns), _cols, S(54), half);
+            AddRow(grid, Ui.Get(TextId.Rows), _rows, S(96), half);
+            AddRow(grid, Ui.Get(TextId.Gap), _gap, S(138), half);
             _preview = new GridPreview();
             _preview.UiScale = _sc;
             _preview.Bounds = new Rectangle(S(366), S(18), S(328), S(154));
             grid.Controls.Add(_preview);
 
-            Card monitors = MakeCard(_pages[0], "Raster je Monitor", new Rectangle(cardX, S(206), cardW, S(MonitorsEditor.CardHeight)));
-            Label monitorsSub = MakeLabel("Sonst gelten Spalten und Zeilen von oben.", 12.5f, false, true);
+            Card monitors = MakeCard(_pages[0], Ui.Get(TextId.MonitorGrid), new Rectangle(cardX, S(206), cardW, S(MonitorsEditor.CardHeight)));
+            Label monitorsSub = MakeLabel(Ui.Get(TextId.MonitorGridHint), 12.5f, false, true);
             monitorsSub.Location = new Point(S(18), S(46));
             monitors.Controls.Add(monitorsSub);
             _monitors = new MonitorsEditor(monitors, _sc);
 
             // ================= Seite 2: Bedienung =================
-            Card input = MakeCard(_pages[1], "Bedienung", new Rectangle(cardX, 0, cardW, S(300)));
-            Label hint = MakeLabel("Beim Ziehen eines Fensters (linke Maustaste):", 12.5f, false, true);
+            Card input = MakeCard(_pages[1], Ui.Get(TextId.Controls), new Rectangle(cardX, 0, cardW, S(300)));
+            Label hint = MakeLabel(Ui.Get(TextId.DragHint), 12.5f, false, true);
             hint.Location = new Point(S(18), S(44));
             input.Controls.Add(hint);
             _resizeOn = MakeToggle();
             _moveOn = MakeToggle();
             _resizeKey = MakeHotkey();
             _moveKey = MakeHotkey();
-            AddRow(input, "Größe anpassen", _resizeOn, S(80));
+            AddRow(input, Ui.Get(TextId.Resize), _resizeOn, S(80));
             PlaceHotkey(input, _resizeKey, _resizeOn);
-            AddRow(input, "Verschieben", _moveOn, S(126));
+            AddRow(input, Ui.Get(TextId.Move), _moveOn, S(126));
             PlaceHotkey(input, _moveKey, _moveOn);
             _centerOn = MakeToggle();
             _centerKey = MakeHotkey();
-            AddRow(input, "Zentrieren", _centerOn, S(172));
+            AddRow(input, Ui.Get(TextId.Center), _centerOn, S(172));
             PlaceHotkey(input, _centerKey, _centerOn);
             _zoneKeys = MakeToggle();
-            Label zoneKeysLabel = AddRow(input, "Schnellzonen mit Strg+Win+Alt+1–9", _zoneKeys, S(218));
+            Label zoneKeysLabel = AddRow(input, Ui.Get(TextId.ZoneShortcuts), _zoneKeys, S(218));
             _tips.SetToolTip(zoneKeysLabel,
-                "Setzt das gerade aktive Fenster ohne Maus auf die Schnellzone 1–9,\n" +
-                "auf dem Monitor, auf dem es liegt.");
+                Ui.Get(TextId.ZoneShortcutsHint));
             _keyHint = MakeLabel(KeyHintText, 12.5f, false, true);
             _keyHint.Location = new Point(S(18), S(258));
             input.Controls.Add(_keyHint);
 
             // ================= Seite 3: Schnellzonen =================
             Label zonesSub = MakeLabel(
-                "Bei sichtbarem Raster Ziffer 1–9 drücken, um das Fenster auf die Zone zu setzen.\n" +
-                "Umschalt+Ziffer speichert die aktuelle Auswahl als Zone. Werte in Prozent des Bildschirms.", 12.5f, false, true);
+                Ui.Get(TextId.ZonesHint), 12.5f, false, true);
+            zonesSub.MaximumSize = new Size(S(554), 0);
             zonesSub.Location = new Point(S(30), 0);
             _pages[2].Controls.Add(zonesSub);
             ModernButton zoneDefaults = new ModernButton();
-            zoneDefaults.Text = "Standardzonen";
+            zoneDefaults.Text = Ui.Get(TextId.DefaultZones);
             zoneDefaults.Bounds = new Rectangle(cardX + cardW - S(140), S(2), S(140), S(30));
             _pages[2].Controls.Add(zoneDefaults);
-            Card zonesCard = MakeCard(_pages[2], null, new Rectangle(cardX, S(44), cardW, S(ZonesEditor.CardHeight)));
+            Card zonesCard = MakeCard(_pages[2], null, new Rectangle(cardX, S(56), cardW, S(ZonesEditor.CardHeight)));
             _zones = new ZonesEditor(zonesCard, _sc);
-            zoneDefaults.Click += delegate { _zones.Load(QuickZone.Defaults()); };
+            zoneDefaults.Click += delegate { _edit.Zones = QuickZone.Defaults(); _zones.Load(_edit.Zones); };
 
             // ================= Seite 4: Darstellung =================
-            Card look = MakeCard(_pages[3], "Darstellung", new Rectangle(cardX, 0, cardW, S(290)));
+            Card look = MakeCard(_pages[3], Ui.Get(TextId.Appearance), new Rectangle(cardX, 0, cardW, S(290)));
             _dim = new Slider();
             _dim.Minimum = 0;
             _dim.Maximum = 80;
@@ -265,46 +266,53 @@ namespace WindowGrid
             _dimValue.AutoSize = false;
             _dimValue.TextAlign = ContentAlignment.MiddleRight;
             _dimValue.Size = new Size(S(44), S(24));
-            AddRow(look, "Abdunkelung", _dim, S(54), S(52));
+            AddRow(look, Ui.Get(TextId.Dimming), _dim, S(54), S(52));
             _dimValue.Location = new Point(cardW - S(18) - _dimValue.Width, S(54));
             look.Controls.Add(_dimValue);
 
             _sysAccent = MakeToggle();
-            AddRow(look, "Windows-Akzentfarbe", _sysAccent, S(94));
+            AddRow(look, Ui.Get(TextId.AccentColor), _sysAccent, S(94));
             _swatch = new ColorSwatch();
             _swatch.Size = new Size(S(112), S(28));
-            AddRow(look, "Eigene Farbe", _swatch, S(132));
+            AddRow(look, Ui.Get(TextId.CustomColor), _swatch, S(132));
             _showSize = MakeToggle();
-            AddRow(look, "Größe anzeigen", _showSize, S(172));
+            AddRow(look, Ui.Get(TextId.ShowSize), _showSize, S(172));
             _showMargins = MakeToggle();
-            AddRow(look, "Freie Felder zum Rand anzeigen", _showMargins, S(208));
+            AddRow(look, Ui.Get(TextId.ShowMargins), _showMargins, S(208));
             _animate = MakeToggle();
-            AddRow(look, "Einblenden animieren", _animate, S(244));
+            AddRow(look, Ui.Get(TextId.Animate), _animate, S(244));
 
             // ================= Seite 5: Allgemein =================
             // kein Autostart mit Administratorrechten mehr (globale Vorgabe)
-            Card general = MakeCard(_pages[4], "Allgemein", new Rectangle(cardX, 0, cardW, S(140)));
+            Card general = MakeCard(_pages[4], Ui.Get(TextId.General), new Rectangle(cardX, 0, cardW, S(180)));
             _autostart = MakeToggle();
-            AddRow(general, "Mit Windows starten", _autostart, S(54));
+            AddRow(general, Ui.Get(TextId.StartWithWindows), _autostart, S(54));
             ModernButton snapButton = new ModernButton();
-            snapButton.Text = "Öffnen …";
+            snapButton.Text = Ui.Get(TextId.Open);
             snapButton.Size = new Size(S(100), S(30));
-            Label snapLabel = AddRow(general, "Windows-Andocklayouts", snapButton, S(92));
+            Label snapLabel = AddRow(general, Ui.Get(TextId.SnapLayouts), snapButton, S(92));
             snapButton.Click += delegate { SnapBar.OpenWindowsSettings(); };
             _tips.SetToolTip(snapLabel,
-                "Öffnet Einstellungen → System → Multitasking. Dort den Haken bei\n" +
-                "„Andocklayouts anzeigen, wenn ich ein Fenster an den oberen Bildschirmrand ziehe“\n" +
-                "entfernen, damit sich die Windows-Leiste nicht mit dem Raster überlagert.");
-            _tips.SetToolTip(snapButton, "Windows-Einstellung für die Andocklayouts öffnen");
+                Ui.Get(TextId.SnapSettingsHint));
+            _tips.SetToolTip(snapButton, Ui.Get(TextId.SnapSettings));
 
-            Card exclude = MakeCard(_pages[4], "Ausnahmen", new Rectangle(cardX, S(156), cardW, S(280)));
+            _language = new ModernButton
+            {
+                HasDropDown = true,
+                AccessibleRole = AccessibleRole.ButtonDropDown,
+                Size = new Size(S(172), S(30))
+            };
+            _language.Click += delegate { ShowLanguageMenu(); };
+            AddRow(general, Ui.Get(TextId.Language), _language, S(134));
+
+            Card exclude = MakeCard(_pages[4], Ui.Get(TextId.Exceptions), new Rectangle(cardX, S(196), cardW, S(280)));
             _excluded = new ExcludeEditor(exclude, _sc);
             exclude.Height = S(_excluded.CardHeight);
 
             // ---------- Schaltflächen unter den Seiten (gelten für alle Seiten zusammen) ----------
             // "Abbrechen" links, "Speichern" (primär) ganz rechts, 10 Abstand; links davon die Statuszeile
-            _btnCancel = MakeButton("Abbrechen", false, new Rectangle(0, 0, S(120), S(34)));
-            _btnSave = MakeButton("Speichern", true, new Rectangle(0, 0, S(120), S(34)));
+            _btnCancel = MakeButton(Ui.Get(TextId.Cancel), false, new Rectangle(0, 0, S(120), S(34)));
+            _btnSave = MakeButton(Ui.Get(TextId.Save), true, new Rectangle(0, 0, S(120), S(34)));
             _content.Controls.Add(_btnCancel);
             _content.Controls.Add(_btnSave);
             _error = MakeLabel("", 12.5f, false, false);
@@ -329,10 +337,10 @@ namespace WindowGrid
                 if (_original.NavPinned) SetNavPinned(false);
                 else { _navOpen = !_navOpen; LayoutAll(); }
             });
-            _tips.SetToolTip(_navMenu, "Navigation aus- bzw. einklappen");
+            _tips.SetToolTip(_navMenu, Ui.Get(TextId.ToggleNavigation));
             _navPin = AddNav("", '', delegate { SetNavPinned(!_original.NavPinned); });
             _navPin.IconOnly = true;
-            string[] names = { "Raster", "Bedienung", "Schnellzonen", "Darstellung", "Allgemein" };
+            string[] names = { Ui.Get(TextId.Grid), Ui.Get(TextId.Controls), Ui.Get(TextId.QuickZones), Ui.Get(TextId.Appearance), Ui.Get(TextId.General) };
             char[] glyphs = { '', MenuHelper.Keyboard, '', '', '' };
             _navItems = new NavButton[names.Length];
             for (int i = 0; i < names.Length; i++)
@@ -342,9 +350,9 @@ namespace WindowGrid
             }
             _navItems[0].Selected = true;
             // unten: Extras (Zahnrad, öffnet ein Menü rechts über dem Knopf), darunter Beenden
-            _navMore = AddNav("Extras", MenuHelper.Settings, ShowMoreMenu);
-            _navQuit = AddNav("Beenden", MenuHelper.Power, QuitProgram);
-            _tips.SetToolTip(_navQuit, "WindowGrid ganz beenden (das X schließt nur dieses Fenster)");
+            _navMore = AddNav(Ui.Get(TextId.Extras), MenuHelper.Settings, ShowMoreMenu);
+            _navQuit = AddNav(Ui.Get(TextId.Exit), MenuHelper.Power, QuitProgram);
+            _tips.SetToolTip(_navQuit, Ui.Get(TextId.ExitHint));
             Controls.Add(_nav); // liegt ausgeklappt über dem Inhalt
 
             // ---------- Fußzeile (einheitlich in allen Projekten) ----------
@@ -414,6 +422,8 @@ namespace WindowGrid
             foreach (Control child in c.Controls) HookNavHover(child);
         }
 
+        internal int CurrentPage { get { return _page; } }
+
         /// <summary>Seite anzeigen: 0 Raster, 1 Bedienung, 2 Schnellzonen, 3 Darstellung, 4 Allgemein.</summary>
         public void SelectPage(int index)
         {
@@ -467,7 +477,7 @@ namespace WindowGrid
             _nav.BringToFront();
             _navPin.Visible = open;
             _navPin.Glyph = pinned ? '' : '';
-            _tips.SetToolTip(_navPin, pinned ? "Navigation lösen (einklappbar)" : "Navigation anpinnen");
+            _tips.SetToolTip(_navPin, pinned ? Ui.Get(TextId.UnpinNavigation) : Ui.Get(TextId.PinNavigation));
             LayoutNav();
             _nav.Invalidate(true);
         }
@@ -507,14 +517,65 @@ namespace WindowGrid
             }
         }
 
-        /// <summary>"Extras": Menü rechts über dem Knopf (Info, Anleitung, Protokoll, Export/Import, Standardwerte).</summary>
-        private void ShowMoreMenu()
+        /// <summary>Sprache im Auswahlmenü: Automatisch (mit der erkannten Sprache) oder der Name der Sprache.</summary>
+        private static string LanguageLabel(UiLanguage language)
         {
-            if (_moreMenu != null) { _moreMenu.Dispose(); _moreMenu = null; }
-            MenuTheme theme = MenuTheme.Current();
+            return language == UiLanguage.Auto
+                ? Ui.Get(TextId.WindowsLanguage, LanguageName(Ui.ResolveLanguage(language)))
+                : LanguageName(language);
+        }
+
+        private static string LanguageName(UiLanguage language)
+        {
+            switch (language)
+            {
+                case UiLanguage.EN: return "English";
+                case UiLanguage.SK: return "Slovenčina";
+                default: return "Deutsch";
+            }
+        }
+
+        private void UpdateLanguageButton()
+        {
+            _language.Text = LanguageLabel(_edit.Language);
+            _language.AccessibleName = Ui.Get(TextId.Language) + ": " + _language.Text;
+        }
+
+        private void ShowLanguageMenu()
+        {
+            if (_languageMenu != null) _languageMenu.Dispose();
+            MenuTheme theme = MenuTheme.Current(Theme.IsDark);
+            float radius = 8f * _sc;
+            ContextMenuStrip menu = CreateSettingsMenu(theme, radius);
+            menu.MinimumSize = new Size(_language.Width, 0);
+            menu.Opened += delegate { MenuHelper.RoundCorners(menu, radius); };
+            _languageMenu = menu;
+
+            GlyphMenuItem current = null;
+            foreach (UiLanguage option in new[] { UiLanguage.Auto, UiLanguage.DE, UiLanguage.EN, UiLanguage.SK })
+            {
+                UiLanguage selection = option;
+                GlyphMenuItem item = MoreItem(menu, theme, LanguageLabel(selection), '\0', delegate
+                {
+                    _edit.Language = selection;
+                    UpdateLanguageButton();
+                });
+                item.Checked = selection == _edit.Language;
+                if (item.Checked) current = item;
+                menu.Items.Add(item);
+            }
+            _language.Focus();
+            MenuHelper.ShowOnScreen(menu, _language, new Point(_language.Width, _language.Height + S(4)), ToolStripDropDownDirection.BelowLeft);
+            if (current != null) current.Select();
+        }
+
+        private ContextMenuStrip CreateSettingsMenu(MenuTheme theme, float borderRadius = 0)
+        {
             ContextMenuStrip m = new ContextMenuStrip();
-            m.Renderer = new ModernRenderer(theme, _sc);
-            m.Font = new Font("Segoe UI", 9.5f);
+            m.Renderer = new ModernRenderer(theme, _sc, borderRadius);
+            var font = new Font("Segoe UI", 9.5f);
+            m.Font = font;
+            m.Disposed += delegate { font.Dispose(); };
             m.ShowCheckMargin = false;
             m.ShowItemToolTips = false;
             // Ab Windows 11 zeichnet das System selbst einen Schatten – den alten WinForms-Schatten abschalten
@@ -522,15 +583,23 @@ namespace WindowGrid
             m.ShowImageMargin = true;
             m.ImageScalingSize = new Size((int)(36 * _sc), (int)(16 * _sc));
             m.Padding = new Padding(0, (int)(4 * _sc), 0, (int)(4 * _sc));
+            return m;
+        }
 
-            m.Items.Add(MoreItem(m, theme, "Info über WindowGrid", MenuHelper.Info, delegate { AboutDialog.ShowFor(this); }));
-            m.Items.Add(MoreItem(m, theme, "Anleitung öffnen", MenuHelper.Document, delegate { OpenFile(Path.Combine(AppInfo.ExeDirectory, "Anleitung.txt"), "Die Anleitung wurde nicht gefunden."); }));
-            m.Items.Add(MoreItem(m, theme, "Fehlerprotokoll öffnen", MenuHelper.Log, delegate { OpenFile(Log.FilePath, "Es gibt noch kein Fehlerprotokoll."); }));
+        /// <summary>"Extras": Menü rechts über dem Knopf (Info, Anleitung, Protokoll, Export/Import, Standardwerte).</summary>
+        private void ShowMoreMenu()
+        {
+            if (_moreMenu != null) { _moreMenu.Dispose(); _moreMenu = null; }
+            MenuTheme theme = MenuTheme.Current();
+            ContextMenuStrip m = CreateSettingsMenu(theme);
+            m.Items.Add(MoreItem(m, theme, Ui.Get(TextId.About), MenuHelper.Info, delegate { AboutDialog.ShowFor(this); }));
+            m.Items.Add(MoreItem(m, theme, Ui.Get(TextId.OpenManual), MenuHelper.Document, delegate { OpenFile(AppInfo.ManualPath, Ui.Get(TextId.MissingManual)); }));
+            m.Items.Add(MoreItem(m, theme, Ui.Get(TextId.OpenErrorLog), MenuHelper.Log, delegate { OpenFile(Log.FilePath, Ui.Get(TextId.MissingErrorLog)); }));
             m.Items.Add(new ToolStripSeparator());
-            m.Items.Add(MoreItem(m, theme, "Einstellungen exportieren …", '', ExportSettings));
-            m.Items.Add(MoreItem(m, theme, "Einstellungen importieren …", MenuHelper.Download, ImportSettings));
+            m.Items.Add(MoreItem(m, theme, Ui.Get(TextId.ExportSettingsMenu), '', ExportSettings));
+            m.Items.Add(MoreItem(m, theme, Ui.Get(TextId.ImportSettingsMenu), MenuHelper.Download, ImportSettings));
             m.Items.Add(new ToolStripSeparator());
-            m.Items.Add(MoreItem(m, theme, "Standardwerte", MenuHelper.Refresh, ResetDefaults));
+            m.Items.Add(MoreItem(m, theme, Ui.Get(TextId.Defaults), MenuHelper.Refresh, ResetDefaults));
             m.Items.Add(new MenuSpacer((int)(6 * _sc)));
 
             _moreMenu = m;
@@ -571,11 +640,11 @@ namespace WindowGrid
         /// <summary>Alle Seiten auf die Standardwerte setzen; gilt erst nach "Speichern".</summary>
         private void ResetDefaults()
         {
-            Settings d = new Settings();
+            Settings d = new Settings { Language = _edit.Language };
             _edit.CopyFrom(d);
             SyncRuntimeFields();
             LoadValues(false);
-            SetStatus("Standardwerte geladen – mit „Speichern“ übernehmen", true);
+            SetStatus(Ui.Get(TextId.DefaultsLoaded), true);
         }
 
         /// <summary>"Beenden": WindowGrid ganz beenden, bei ungespeicherten Änderungen vorher nachfragen.</summary>
@@ -585,7 +654,7 @@ namespace WindowGrid
             if (HasChanges())
             {
                 DialogResult r = MessageBox.Show(this,
-                    "Die Änderungen sind noch nicht gespeichert.\n\nWindowGrid trotzdem beenden?",
+                    Ui.Get(TextId.ConfirmExit),
                     "WindowGrid", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
                 if (r != DialogResult.Yes) return;
             }
@@ -645,15 +714,14 @@ namespace WindowGrid
             card.Controls.Add(box);
         }
 
-        private const string KeyHintText =
-            "Im Raster: Pfeile verschieben, Umschalt+Pfeile ändern die Größe, Größe-Taste doppelt = letzte Auswahl, Esc blendet aus.";
+        private static string KeyHintText { get { return Ui.Get(TextId.GridKeyboardHint); } }
 
         private void ExportSettings()
         {
             using (SaveFileDialog d = new SaveFileDialog())
             {
-                d.Title = "Einstellungen exportieren";
-                d.Filter = "WindowGrid-Einstellungen (*.ini)|*.ini|Alle Dateien (*.*)|*.*";
+                d.Title = Ui.Get(TextId.ExportSettings);
+                d.Filter = Ui.Get(TextId.SettingsFileFilter);
                 d.FileName = "WindowGrid.ini";
                 d.OverwritePrompt = true;
                 if (d.ShowDialog(this) != DialogResult.OK) return;
@@ -663,12 +731,12 @@ namespace WindowGrid
                     ReadValues();
                     SyncRuntimeFields();
                     _edit.SaveTo(d.FileName);
-                    SetStatus("Exportiert", true);
+                    SetStatus(Ui.Get(TextId.Exported), true);
                 }
                 catch (Exception ex)
                 {
                     Log.Write("Export", ex);
-                    SetStatus("Export fehlgeschlagen: " + ex.Message, false);
+                    SetStatus(Ui.Get(TextId.ExportFailed) + ex.Message, false);
                 }
             }
         }
@@ -677,19 +745,19 @@ namespace WindowGrid
         {
             using (OpenFileDialog d = new OpenFileDialog())
             {
-                d.Title = "Einstellungen importieren";
-                d.Filter = "WindowGrid-Einstellungen (*.ini)|*.ini|Alle Dateien (*.*)|*.*";
+                d.Title = Ui.Get(TextId.ImportSettings);
+                d.Filter = Ui.Get(TextId.SettingsFileFilter);
                 if (d.ShowDialog(this) != DialogResult.OK) return;
                 Settings loaded = Settings.LoadFrom(d.FileName);
                 if (loaded == null)
                 {
-                    SetStatus("Die Datei enthält keine WindowGrid-Einstellungen.", false);
+                    SetStatus(Ui.Get(TextId.InvalidSettingsFile), false);
                     return;
                 }
                 _edit.CopyFrom(loaded);
                 SyncRuntimeFields();
                 LoadValues(false);
-                SetStatus("Importiert – mit „Speichern“ übernehmen", true);
+                SetStatus(Ui.Get(TextId.Imported), true);
             }
         }
 
@@ -726,7 +794,7 @@ namespace WindowGrid
             if (e.CloseReason == CloseReason.UserClosing && !_discard && !Demo.Active && HasChanges())
             {
                 DialogResult r = MessageBox.Show(this,
-                    "Die Änderungen sind noch nicht gespeichert.\n\nÄnderungen verwerfen?",
+                    Ui.Get(TextId.DiscardChanges),
                     "WindowGrid", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2);
                 if (r != DialogResult.Yes) e.Cancel = true;
             }
@@ -737,7 +805,7 @@ namespace WindowGrid
         {
             bool same = _resizeKey.Key == _moveKey.Key || _resizeKey.Key == _centerKey.Key || _moveKey.Key == _centerKey.Key;
             _keyHint.Text = same
-                ? "Zwei Funktionen haben dieselbe Taste – bitte unterschiedliche Tasten wählen."
+                ? Ui.Get(TextId.ChooseDifferentKeys)
                 : KeyHintText;
             _keyHint.MaximumSize = new Size(S(676), 0);
         }
@@ -806,6 +874,7 @@ namespace WindowGrid
             _showSize.Checked = _edit.ShowSize;
             _showMargins.Checked = _edit.ShowMargins;
             _animate.Checked = _edit.Animate;
+            UpdateLanguageButton();
             if (includeAutostart) _autostart.Checked = Demo.Active || Autostart.IsEnabled;
             _zones.Load(_edit.Zones);
             _monitors.Load(_edit.Monitors, _edit.Columns, _edit.Rows);
@@ -868,7 +937,7 @@ namespace WindowGrid
             int[] keys = { _resizeOn.Checked ? _resizeKey.Key : -1, _moveOn.Checked ? _moveKey.Key : -2, _centerOn.Checked ? _centerKey.Key : -3 };
             if (keys[0] == keys[1] || keys[0] == keys[2] || keys[1] == keys[2])
             {
-                SetStatus("Zwei Funktionen haben dieselbe Taste.", false);
+                SetStatus(Ui.Get(TextId.DuplicateKeys), false);
                 return;
             }
             ReadValues();
@@ -876,25 +945,31 @@ namespace WindowGrid
             SyncRuntimeFields();
             bool autoWanted = _autostart.Checked;
             bool autoNow = Autostart.IsEnabled;
+            if (!_edit.Save())
+            {
+                SetStatus(Ui.Get(TextId.SaveFailed), false);
+                return;
+            }
             _original.CopyFrom(_edit);
-            _original.Save();
 
             // Autostart (nur HKCU\...\Run, ohne Adminrechte)
             if (autoWanted != autoNow && !Autostart.Set(autoWanted))
             {
                 // übrige Einstellungen sind gespeichert; das Fenster bleibt offen, damit man es erneut versuchen kann
                 if (Saved != null) Saved(this, EventArgs.Empty);
-                SetStatus("Autostart konnte nicht geändert werden.", false);
+                SetStatus(Ui.Get(TextId.AutostartFailed), false);
                 return;
             }
 
             if (Saved != null) Saved(this, EventArgs.Empty);
             // globale Vorgabe: Speichern schließt das Fenster nicht, sondern meldet kurz grün "Gespeichert"
-            SetStatus("Gespeichert", true);
+            SetStatus(Ui.Get(TextId.Saved), true);
         }
 
         /// <summary>Text der Statuszeile links neben den Knöpfen: Fehler rot (bleibt), Erfolg grün (verschwindet nach 4 s).</summary>
-        private void SetStatus(string text, bool ok)
+        internal bool SaveSucceeded { get { return (_error.Tag as string) == "ok"; } }
+
+        internal void SetStatus(string text, bool ok)
         {
             if (_statusTimer != null) _statusTimer.Stop();
             _error.Tag = ok ? "ok" : "error";
@@ -1003,6 +1078,11 @@ namespace WindowGrid
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            if (_languageMenu != null && _languageMenu.Visible)
+            {
+                base.OnKeyDown(e);
+                return;
+            }
             bool capturing = _resizeKey.Capturing || _moveKey.Capturing || _centerKey.Capturing;
             // Esc = Abbrechen, Enter = Speichern (außer ein Knopf hat den Fokus – der löst selbst aus)
             if (e.KeyCode == Keys.Escape && !capturing) { _discard = true; Close(); e.Handled = true; }
@@ -1025,6 +1105,7 @@ namespace WindowGrid
                 if (_navTimer != null) _navTimer.Dispose();
                 if (_navHover != null) _navHover.Dispose();
                 if (_moreMenu != null) _moreMenu.Dispose();
+                if (_languageMenu != null) _languageMenu.Dispose();
                 if (_tips != null) _tips.Dispose();
                 if (_logo != null && _logo.Image != null) _logo.Image.Dispose();
             }
@@ -1099,10 +1180,10 @@ namespace WindowGrid
             _sc = scale;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
-            Install.Text = "Jetzt aktualisieren";
+            Install.Text = Ui.Get(TextId.UpdateNow);
             Install.Primary = true;
-            Page.Text = "Release-Seite";
-            Later.Text = "Später";
+            Page.Text = Ui.Get(TextId.ReleasePage);
+            Later.Text = Ui.Get(TextId.Later);
             Install.Size = new Size(S(150), S(32));
             Page.Size = new Size(S(116), S(32));
             Later.Size = new Size(S(80), S(32));
@@ -1173,8 +1254,8 @@ namespace WindowGrid
                         int top = (Height - h1 - h2 - S(2)) / 2;
                         TextFormatFlags np = TextFormatFlags.Left | TextFormatFlags.Top | TextFormatFlags.SingleLine |
                                              TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
-                        TextRenderer.DrawText(g, "Neue Version " + NewVersion, f, new Rectangle(x, top, room, h1), p.Text, np);
-                        TextRenderer.DrawText(g, "Installiert ist " + Installed, small, new Rectangle(x, top + h1 + S(2), room, h2), p.SubText, np);
+                        TextRenderer.DrawText(g, Ui.Get(TextId.NewVersion, NewVersion), f, new Rectangle(x, top, room, h1), p.Text, np);
+                        TextRenderer.DrawText(g, Ui.Get(TextId.InstalledVersion, Installed), small, new Rectangle(x, top + h1 + S(2), room, h2), p.SubText, np);
                     }
                 }
             }

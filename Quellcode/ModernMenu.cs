@@ -20,10 +20,11 @@ namespace WindowGrid
         public bool Dark;
         public Color Back, Border, Text, Muted, Hover, Separator, Accent, AccentText, Section;
 
-        public static MenuTheme Current()
+        public static MenuTheme Current(bool? useDark = null)
         {
             bool dark = false;
-            if (Theme.Override.HasValue) dark = Theme.Override.Value;
+            if (useDark.HasValue) dark = useDark.Value;
+            else if (Theme.Override.HasValue) dark = Theme.Override.Value;
             else try
             {
                 using (var key = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
@@ -66,11 +67,13 @@ namespace WindowGrid
     {
         private readonly MenuTheme _t;
         private readonly float _k;
+        private readonly float _borderRadius;
 
-        public ModernRenderer(MenuTheme theme, float scale)
+        public ModernRenderer(MenuTheme theme, float scale, float borderRadius = 0)
         {
             _t = theme;
             _k = scale;
+            _borderRadius = borderRadius;
         }
 
         private float S(float v) { return v * _k; }
@@ -82,7 +85,16 @@ namespace WindowGrid
 
         protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
         {
-            using (var p = new Pen(_t.Border)) e.Graphics.DrawRectangle(p, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+            using (var p = new Pen(_t.Border))
+            {
+                if (_borderRadius > 0)
+                {
+                    e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                    var bounds = new RectangleF(0.5f, 0.5f, e.ToolStrip.Width - 1f, e.ToolStrip.Height - 1f);
+                    using (var path = Theme.RoundRect(bounds, _borderRadius)) e.Graphics.DrawPath(p, path);
+                }
+                else e.Graphics.DrawRectangle(p, 0, 0, e.ToolStrip.Width - 1, e.ToolStrip.Height - 1);
+            }
         }
 
         // Breite der Symbolspalte je Menü (wird beim Zeichnen des Menühintergrunds ermittelt)
@@ -539,14 +551,17 @@ namespace WindowGrid
         private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int value, int size);
 
         /// <summary>Windows 11: runde Ecken und Schatten für ein Menüfenster.</summary>
-        public static void RoundCorners(ToolStripDropDown dd)
+        public static void RoundCorners(ToolStripDropDown dd, float fallbackRadius = 0)
         {
             try
             {
                 int pref = 2; // DWMWCP_ROUND
-                DwmSetWindowAttribute(dd.Handle, 33, ref pref, sizeof(int));
+                if (DwmSetWindowAttribute(dd.Handle, 33, ref pref, sizeof(int)) == 0) return;
             }
             catch { }
+            if (fallbackRadius > 0)
+                using (GraphicsPath path = Theme.RoundRect(dd.ClientRectangle, fallbackRadius))
+                    dd.Region = new Region(path);
         }
     }
 }

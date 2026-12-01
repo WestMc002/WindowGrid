@@ -10,6 +10,9 @@ So funktioniert's
    so lässt sich in Ruhe die linke obere (bzw. eine beliebige) Ecke anfahren.
    Beim Loslassen der Leertaste wird das Startfeld festgelegt.
    Kurz antippen funktioniert weiterhin: Startfeld = Feld unter der Maus.
+   Statt der Leertaste geht auch ein Klick mit der RECHTEN Maustaste (Startfeld =
+   Feld unter der Maus). Das hilft bei Programmen, die die Tastatur selbst
+   abfangen, z. B. VMware Workstation.
 3. Die Maus bewegen: Vom Startfeld bis zum Feld unter der Maus wird die neue
    Fenstergröße in der Akzentfarbe markiert.
    Mitten in der Markierung stehen Größe in Pixeln und Anzahl der Felder.
@@ -88,6 +91,16 @@ genau auf den Bereich, auf den zuletzt ein Fenster gelegt wurde. So lassen sich
 mehrere Fenster schnell gleich anordnen. Die letzte Auswahl bleibt auch nach
 einem Neustart erhalten.
 
+Rest des Bildschirms füllen
+---------------------------
+Füllt ein Fenster nach dem Loslassen die ganze Höhe am linken oder rechten Rand
+(bzw. die ganze Breite oben oder unten), bleibt daneben ein freier Streifen. In
+diesem Streifen zeigt WindowGrid eine Auswahl der anderen offenen Fenster mit
+Vorschaubild. Ein Klick auf ein Fenster legt es genau in den freien Bereich. Bei
+vielen Fenstern blättern die Pfeile oben. Esc oder ein Klick daneben schließt die
+Auswahl, ohne etwas zu ändern. Fenster aus der Ausnahmeliste fehlen in der Auswahl,
+ohne Administratorrechte auch Fenster von Programmen mit Administratorrechten.
+
 Windows-Andocklayouts
 ---------------------
 Windows 11 zeigt beim Ziehen an den oberen Bildschirmrand eigene Andocklayouts.
@@ -103,6 +116,7 @@ WindowGrid es nach wenigen Sekunden wieder ein – außer es ist in Windows ausg
 Weitere Tasten während das Raster sichtbar ist
 ----------------------------------------------
 - Gleiche Taste nochmal drücken   -> Raster aus, normal weiterziehen
+  (ebenso ein zweiter Klick mit der rechten Maustaste)
 - Andere Taste drücken            -> zwischen Größe/Verschieben wechseln
 - Esc                             -> Raster aus (zweites Esc bricht das Ziehen ab)
 - Maus auf anderen Monitor        -> Raster wechselt mit
@@ -119,13 +133,16 @@ Gibt es eine, erscheinen
   - im Einstellungsfenster oben eine Hinweisleiste mit "Jetzt aktualisieren",
     "Release-Seite" und "Später".
 "Jetzt aktualisieren" lädt das ZIP von GitHub, beendet WindowGrid, ersetzt
-WindowGrid.exe und Anleitung.txt und startet WindowGrid neu. Die Einstellungen
+WindowGrid.exe und die Anleitung (Anleitung.txt, Manual.txt) und startet WindowGrid neu. Die Einstellungen
 (WindowGrid.ini) bleiben erhalten. Updates sind signiert: Zu jedem Release gehört
 eine signierte Prüfsumme (WindowGrid-<Version>.manifest). WindowGrid installiert nur,
 wenn die Signatur vom Herausgeber stammt und die Prüfsumme (SHA-256) des Downloads
 passt; sonst steht im Info-Fenster z. B. "Nicht signiert." und es öffnet sich nur
 die Release-Seite. Es wird nur ein Update zur Zeit ausgeführt, und übernommen werden
-nur WindowGrid.exe und Anleitung.txt; bei einem Fehler bleibt die bisherige Version.
+nur WindowGrid.exe, Anleitung.txt und Manual.txt; bei einem Fehler bleibt die bisherige
+Version. Beim ersten Update auf eine Version mit englischer Anleitung kommt Manual.txt
+noch nicht mit (das Update läuft noch mit der bisherigen Version), erst beim nächsten
+Update; bis dahin öffnet WindowGrid die deutsche Anleitung.
 Wurde ein Update nicht abgeschlossen (z. B. Stromausfall), bietet WindowGrid beim
 nächsten Update an, die vorherige Version wiederherzustellen, und startet danach neu.
 Liegt WindowGrid in einem Ordner ohne Schreibrechte (z. B. unter Programme), fragt
@@ -178,6 +195,11 @@ der Seite geht nichts verloren.
 - Farbe             : Windows-Akzentfarbe oder eigene Farbe
 - Freie Felder      : Maßlinien zum Bildschirmrand ein-/ausblenden
 - Mit Windows starten (Eintrag unter HKCU\...\Run)
+- Sprache           : Automatisch (nach der Anzeigesprache von Windows: Deutsch bei
+                      deutschem Windows, Slowakisch bei slowakischem, sonst Englisch),
+                      Deutsch, English oder Slovenčina. Gilt nach "Speichern" sofort.
+                      Die Anleitung öffnet sich auf Deutsch (Anleitung.txt) bzw. auf
+                      Englisch (Manual.txt). Das Fehlerprotokoll bleibt deutsch.
 - Windows-Andocklayouts: öffnet die Windows-Einstellung, um die Andocklayouts auszuschalten
 - Extras -> Einstellungen exportieren/importieren: schreibt die Einstellungen in eine Datei bzw. liest
   sie wieder ein, z. B. für einen zweiten Rechner. Importierte Werte gelten erst
@@ -217,8 +239,9 @@ WindowGrid.exe --screenshots [Zielordner] erstellt die Bilder für die README
 (Standard: Ordner Screenshots neben der EXE), je einmal hell und dunkel:
 Einstellungen (hell.png/dunkel.png), Tray-Menü, Schnellzonen, Info-Fenster sowie
 Raster und zentriertes Raster über einem Beispiel-Desktop. Verwendet werden die
-Standardeinstellungen; die eigene WindowGrid.ini, der Autostart und der Bildschirm-
-inhalt bleiben unberührt. Während der Aufnahme Maus und Tastatur kurz nicht benutzen.
+Standardeinstellungen, immer mit deutscher Oberfläche; die eigene WindowGrid.ini,
+der Autostart und der Bildschirminhalt bleiben unberührt. Während der Aufnahme
+Maus und Tastatur kurz nicht benutzen.
 Fehler stehen in Screenshots\Fehler.txt.
 
 Ordner
@@ -240,3 +263,5 @@ Hinweise
   zum nächsten Beenden; beim nächsten Windows-Start läuft WindowGrid wieder normal.
 - Die alte Version bitte beenden und deren Autostart (Aufgabenplanung,
   Aufgabe "WindowGrid") entfernen, sonst reagieren beide Programme.
+- Englische und slowakische Übersetzung der Oberfläche sowie die Fensterauswahl für
+  den Rest des Bildschirms: beigesteuert von Vaso73.

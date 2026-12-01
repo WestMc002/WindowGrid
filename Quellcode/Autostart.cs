@@ -137,7 +137,7 @@ namespace WindowGrid
             try
             {
                 Type type = Type.GetTypeFromProgID("Schedule.Service");
-                if (type == null) return OldTask.Failed("Aufgabenplanung nicht verfügbar.");
+                if (type == null) return OldTask.Failed(Ui.Get(TextId.SchedulerUnavailable));
                 service = Activator.CreateInstance(type);
                 Call(service, "Connect");
                 object folder = Call(service, "GetFolder", "\\");
@@ -145,8 +145,9 @@ namespace WindowGrid
                 try { task = Call(folder, "GetTask", TaskName); }
                 catch (Exception ex)
                 {
-                    COMException com = Inner(ex) as COMException;
-                    if (com != null && (com.ErrorCode == unchecked((int)0x80070002) || com.ErrorCode == unchecked((int)0x80070003))) return null; // gibt es nicht
+                    // .NET liefert 0x80070002/0x80070003 als FileNotFound- bzw. DirectoryNotFoundException, nicht als COMException
+                    int hr = System.Runtime.InteropServices.Marshal.GetHRForException(Inner(ex));
+                    if (hr == unchecked((int)0x80070002) || hr == unchecked((int)0x80070003)) return null; // gibt es nicht
                     return OldTask.Failed(Inner(ex).Message);
                 }
                 OldTask info = new OldTask();
@@ -167,7 +168,7 @@ namespace WindowGrid
                         info.Commands.Add(string.IsNullOrEmpty(args) ? path : path + " " + args);
                         info.Paths.Add(path);
                     }
-                    else info.Commands.Add("(andere Aktion, Typ " + kind + ")");
+                    else info.Commands.Add(Ui.Get(TextId.OtherTaskAction, kind));
                 }
                 // Vergleichswert über die vollständige Aufgabendefinition (XML: Aktionen mit Arbeitsverzeichnis,
                 // Trigger, Benutzer, Ausführungsebene, Einstellungen)
@@ -285,7 +286,7 @@ namespace WindowGrid
         public static OldTask Failed(string error)
         {
             OldTask t = new OldTask();
-            t.Error = string.IsNullOrEmpty(error) ? "Unbekannter Fehler." : error;
+            t.Error = string.IsNullOrEmpty(error) ? Ui.Get(TextId.UnknownError) : error;
             return t;
         }
     }

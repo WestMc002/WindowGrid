@@ -582,7 +582,7 @@ namespace WindowGrid
                 using (Pen pen = new Pen(border, _capturing ? 2f * sc : 1f)) g.DrawPath(pen, path);
             }
 
-            string text = _capturing ? "Taste drücken …" : KeyNames.Get(_key);
+            string text = _capturing ? Ui.Get(TextId.PressKey) : KeyNames.Get(_key);
             Color tc = !Enabled ? Theme.WithAlpha(p.SubText, 120) : (_capturing ? Theme.Accent : p.Text);
             using (Font f = Theme.UiFont(13.5f * sc, _capturing ? FontStyle.Regular : FontStyle.Bold))
             using (SolidBrush b = new SolidBrush(tc))
@@ -595,6 +595,7 @@ namespace WindowGrid
     internal sealed class ModernButton : ModernControl
     {
         public bool Primary { get; set; }
+        public bool HasDropDown { get; set; }
 
         /// <summary>Optionales Symbol aus "Segoe Fluent Icons" (z. B. "\uE8A5" Dokument, "\uE8B7" Ordner).</summary>
         public string Glyph { get; set; }
@@ -602,6 +603,16 @@ namespace WindowGrid
         public ModernButton() { TabStop = true; }
 
         protected override int BaseHeight { get { return 34; } }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (HasDropDown && (keyData == (Keys.Alt | Keys.Down) || keyData == Keys.F4))
+            {
+                OnClick(EventArgs.Empty);
+                return true;
+            }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
@@ -640,7 +651,15 @@ namespace WindowGrid
             using (Font f = Theme.UiFont(13.5f * sc, FontStyle.Bold))
             using (SolidBrush b = new SolidBrush(text))
             {
-                if (string.IsNullOrEmpty(Glyph))
+                if (HasDropDown)
+                {
+                    using (StringFormat sf = new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
+                        g.DrawString(Text, f, b, new RectangleF(10f * sc, 0, Width - 34f * sc, Height), sf);
+                    float x = Width - 14f * sc, y = Height / 2f;
+                    using (Pen pen = new Pen(text, 1.5f * sc) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                        g.DrawLines(pen, new[] { new PointF(x - 4f * sc, y - 2f * sc), new PointF(x, y + 2f * sc), new PointF(x + 4f * sc, y - 2f * sc) });
+                }
+                else if (string.IsNullOrEmpty(Glyph))
                 {
                     using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
                         g.DrawString(Text, f, b, new RectangleF(0, 0, Width, Height), sf);
