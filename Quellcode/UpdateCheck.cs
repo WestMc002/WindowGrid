@@ -1031,7 +1031,7 @@ namespace WindowGrid
             Directory.CreateDirectory(Folder);
             // Aufräumen nur unter der Sperre des Installationsziels; ist sie belegt, läuft gerade ein Update
             if (!WithTargetLock(CleanupLocked)) throw new Exception(Ui.Get(TextId.UpdateAlreadyRunning));
-            if (PendingRestore() != null) throw new Exception(PendingText);
+            if (PendingRestore() != null) throw new Exception(LocalizeBlocker(PendingText));
             // eigener Arbeitsordner je Versuch; der Name beginnt mit der Zielkennung, damit die Sperrprüfung nur Ordner
             // dieses Installationsziels betrachtet
             string attemptId = Guid.NewGuid().ToString("N");
@@ -1132,7 +1132,8 @@ namespace WindowGrid
             string startFile = StartFileFor(attemptId), readyFile = ReadyFileFor(attemptId);
             string releaseFile = ReleaseFileFor(attemptId), ackFile = AckFileFor(attemptId);
             foreach (string f in new string[] { startFile, readyFile, releaseFile, ackFile }) try { File.Delete(f); } catch { }
-            string failed = what + " nicht gestartet: Der Neustart konnte nicht vorbereitet werden. Es wurde nichts verändert.";
+            bool restore = what != "Update";
+            string failed = Ui.Get(restore ? TextId.RestoreNotStarted : TextId.UpdateNotStarted);
             Process helper = StartRestartHelper(pid, attempt, exe, work, attemptId, startFile, readyFile, ackFile, helperLog, tray);
             DateTime until = DateTime.UtcNow.AddSeconds(20);
             while (!File.Exists(readyFile))
@@ -1152,7 +1153,7 @@ namespace WindowGrid
             catch (System.ComponentModel.Win32Exception ex)
             {
                 WriteStartFile(startFile, "ABBRUCH");
-                if (ex.NativeErrorCode == 1223) throw new Exception(what + " abgebrochen (Administratorrechte nicht erteilt).");
+                if (ex.NativeErrorCode == 1223) throw new Exception(Ui.Get(restore ? TextId.RestoreAdminDenied : TextId.UpdateAdminDenied));
                 throw;
             }
             catch { WriteStartFile(startFile, "ABBRUCH"); throw; }

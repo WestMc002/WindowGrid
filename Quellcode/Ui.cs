@@ -233,6 +233,10 @@ namespace WindowGrid
         LastChecked,
         VersionAvailable,
         UpdateFailed,
+        UpdateNotStarted,
+        RestoreNotStarted,
+        UpdateAdminDenied,
+        RestoreAdminDenied,
         NoMatchingZip,
         PrereleasesOnly,
         NoStableRelease,
@@ -655,6 +659,22 @@ namespace WindowGrid
             { TextId.LastChecked, new Translation("Zuletzt geprüft {0}", "Last checked {0}", "Naposledy kontrolované {0}") },
             { TextId.VersionAvailable, new Translation("Version {0} verfügbar", "Version {0} available", "Verzia {0} je dostupná") },
             { TextId.UpdateFailed, new Translation("Update fehlgeschlagen.", "Update failed.", "Aktualizácia zlyhala.") },
+            { TextId.UpdateNotStarted, new Translation(
+                "Update nicht gestartet: Der Neustart konnte nicht vorbereitet werden. Es wurde nichts verändert.",
+                "Update not started: the restart could not be prepared. Nothing was changed.",
+                "Aktualizácia sa nespustila: reštart sa nepodarilo pripraviť. Nič sa nezmenilo.") },
+            { TextId.RestoreNotStarted, new Translation(
+                "Wiederherstellung nicht gestartet: Der Neustart konnte nicht vorbereitet werden. Es wurde nichts verändert.",
+                "Restore not started: the restart could not be prepared. Nothing was changed.",
+                "Obnovenie sa nespustilo: reštart sa nepodarilo pripraviť. Nič sa nezmenilo.") },
+            { TextId.UpdateAdminDenied, new Translation(
+                "Update abgebrochen (Administratorrechte nicht erteilt).",
+                "Update canceled (administrator rights not granted).",
+                "Aktualizácia bola zrušená (oprávnenia správcu neboli udelené).") },
+            { TextId.RestoreAdminDenied, new Translation(
+                "Wiederherstellung abgebrochen (Administratorrechte nicht erteilt).",
+                "Restore canceled (administrator rights not granted).",
+                "Obnovenie bolo zrušené (oprávnenia správcu neboli udelené).") },
             { TextId.NoMatchingZip, new Translation("Keine passende ZIP-Datei.", "No matching ZIP file.", "Vhodný súbor ZIP sa nenašiel.") },
             { TextId.PrereleasesOnly, new Translation("Nur Vorabversionen", "Previews only", "Iba skúšobné verzie") },
             { TextId.NoStableRelease, new Translation("Noch keine fertige Version.", "No stable release yet.", "Stabilná verzia zatiaľ nie je dostupná.") },
