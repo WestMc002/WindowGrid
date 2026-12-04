@@ -25,7 +25,7 @@ namespace WindowGrid
         /// <summary>Startet das Selbst-Update (vom Tray gesetzt; läuft erst nach dem Schließen des Info-Fensters).</summary>
         public static Action StartInstall;
 
-        /// <summary>"Automatisch aktualisieren" eingeschaltet bzw. Info-Fenster geschlossen (vom Tray gesetzt): Update versuchen.</summary>
+        /// <summary>Info-Fenster geschlossen bzw. "Automatisch aktualisieren" gespeichert (vom Tray gesetzt): Update versuchen.</summary>
         public static Action AutoInstallChanged;
         private readonly float k;
         private readonly DialogButton _close;
@@ -132,7 +132,7 @@ namespace WindowGrid
             Settings settings = Demo.Active || LiveSettings == null ? new Settings() : LiveSettings;
             InfoCard card = new InfoCard(k, _card, _border, _back);
             card.Location = new Point(S(24), y);
-            card.Size = new Size(W - S(48), S(18) * 2 + rowCount * S(26) + S(49) + S(32) + S(32)); // + Updates, Automatisch prüfen/aktualisieren
+            card.Size = new Size(W - S(48), S(18) * 2 + rowCount * S(26) + S(49)); // + Zeile "Updates" (die Schalter stehen in den Einstellungen)
             _infoCard = card;
             ToolTip tip = new ModernToolTip();
             for (int i = 0; i < rowCount; i++)
@@ -219,7 +219,8 @@ namespace WindowGrid
         /// <summary>
         /// Zeile "Updates" nach globaler Vorgabe (Referenz: Dock Pilot, Wake on LAN ab v1.64): Raster wie die Zeilen darüber,
         /// Symbol und Überschrift, darunter eine kurze zweite Zeile (bei Fehlern mit aufklappbaren "Details"), Knopf rechts
-        /// neben beiden Zeilen; zwei Zeilenabstände tiefer "Automatisch prüfen", darunter "Automatisch aktualisieren".
+        /// neben beiden Zeilen. Die Karte endet nach dieser Zeile; "Automatisch prüfen" und "Automatisch aktualisieren"
+        /// stehen in den Einstellungen (Seite "Allgemein", Karte "Updates", globale Vorgabe vom 03.12.2026).
         /// uy = Beginn der Zeile.
         /// Das Ergebnis einer Prüfung von Hand erscheint nur hier.
         /// </summary>
@@ -307,59 +308,6 @@ namespace WindowGrid
                 b.BringToFront();
             }
 
-            // "Automatisch prüfen": Text bündig mit den Werten darüber, Schalter rechts
-            ToggleSwitch auto = new ToggleSwitch();
-            auto.Size = new Size(S(44), S(22));
-            auto.BackColor = _card;
-            auto.Checked = settings.UpdateCheck;
-            auto.CheckedChanged += delegate
-            {
-                if (Demo.Active || LiveSettings == null) return;
-                settings.UpdateCheck = auto.Checked; // gilt sofort und wird gespeichert
-                settings.Save();
-            };
-            card.Controls.Add(auto);
-            Label autoText = new Label();
-            autoText.Text = Ui.Get(TextId.CheckAutomatically);
-            autoText.ForeColor = _text;
-            autoText.BackColor = _card;
-            autoText.TextAlign = ContentAlignment.MiddleLeft;
-            autoText.AutoEllipsis = true;
-            autoText.Cursor = Cursors.Hand;
-            autoText.Click += delegate { if (auto.Enabled) auto.Checked = !auto.Checked; };
-            card.Controls.Add(autoText);
-
-            // "Automatisch aktualisieren": nur bedienbar, wenn "Automatisch prüfen" an ist
-            ToggleSwitch autoInstall = new ToggleSwitch();
-            autoInstall.Size = new Size(S(44), S(22));
-            autoInstall.BackColor = _card;
-            autoInstall.Checked = !Demo.Active && settings.AutoInstall;
-            card.Controls.Add(autoInstall);
-            Label installText = new Label();
-            installText.Text = Ui.Get(TextId.UpdateAutomatically);
-            installText.BackColor = _card;
-            installText.TextAlign = ContentAlignment.MiddleLeft;
-            installText.AutoEllipsis = true;
-            installText.Cursor = Cursors.Hand;
-            installText.Click += delegate { if (autoInstall.Enabled) autoInstall.Checked = !autoInstall.Checked; };
-            card.Controls.Add(installText);
-            string installTip = Ui.Get(TextId.AutoUpdateHint);
-            tip.SetToolTip(autoInstall, installTip);
-            tip.SetToolTip(installText, installTip);
-            MethodInvoker syncInstall = delegate
-            {
-                autoInstall.Enabled = auto.Checked;
-                installText.ForeColor = auto.Checked ? _text : _muted;
-            };
-            syncInstall();
-            auto.CheckedChanged += delegate { syncInstall(); };
-            autoInstall.CheckedChanged += delegate
-            {
-                if (Demo.Active || LiveSettings == null) return;
-                settings.AutoInstall = autoInstall.Checked; // gilt sofort und wird gespeichert
-                settings.Save();
-            };
-
             string moreText = "";
             bool open = false;
             int boxHeight = 0; // aufgeklappte Höhe (Feld + 8), um die Karte und Fenster gewachsen sind
@@ -379,12 +327,6 @@ namespace WindowGrid
                 int mx = detail.Text.Length == 0 ? tx : tx + textW + S(3);
                 more.Bounds = new Rectangle(mx, uy + S(23), Math.Max(1, linkW), S(20));
                 box.Bounds = new Rectangle(x0, uy + S(46), right - x0, Math.Max(0, boxHeight - S(8)));
-                int ay = uy + S(49) + boxHeight;
-                auto.Location = new Point(right - S(2) - auto.Width, ay + (S(32) - auto.Height) / 2);
-                autoText.Bounds = new Rectangle(x0, ay, auto.Left - S(8) - x0, S(32));
-                int iy = ay + S(32);
-                autoInstall.Location = new Point(right - S(2) - autoInstall.Width, iy + (S(32) - autoInstall.Height) / 2);
-                installText.Bounds = new Rectangle(x0, iy, autoInstall.Left - S(8) - x0, S(32));
             };
 
             Action<bool> setOpen = delegate (bool on)
@@ -427,6 +369,13 @@ namespace WindowGrid
                 tip.SetToolTip(title, st.Title);
                 detail.Text = st.Detail;
                 tip.SetToolTip(detail, st.Detail);
+                // automatische Prüfung aus: bei "Aktuell" und "Noch nicht geprüft" darauf hinweisen, Datum im Tooltip
+                bool notChecked = st.Kind == UpdateKind.Unknown && st.Title == Ui.Get(TextId.NotChecked);
+                if (!settings.UpdateCheck && !Demo.Active && (st.Kind == UpdateKind.Current || notChecked))
+                {
+                    detail.Text = Ui.Get(TextId.AutoCheckOff);
+                    tip.SetToolTip(detail, st.Detail);
+                }
                 moreText = st.More ?? "";
                 more.Visible = moreText.Length > 0;
                 bool available = st.Kind == UpdateKind.Available;

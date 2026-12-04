@@ -78,6 +78,7 @@ namespace WindowGrid
 
             _menu = new ContextMenuStrip();
             BuildMenu();
+            KeepOpenForToggles(_menu);
             _menu.Opening += delegate (object sender, System.ComponentModel.CancelEventArgs e)
             {
                 BuildMenu(); // jedes Mal frisch: Design, Akzentfarbe und Zustände aktuell
@@ -93,7 +94,9 @@ namespace WindowGrid
 
             _tray = new NotifyIcon();
             _tray.ContextMenuStrip = _menu;
+            // Linksklick und Doppelklick = Einstellungen, Rechtsklick = Menü
             _tray.MouseClick += delegate (object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) ShowSettings(); };
+            _tray.MouseDoubleClick += delegate (object s, MouseEventArgs e) { if (e.Button == MouseButtons.Left) ShowSettings(); };
             UpdateTray();
             _tray.Visible = true;
 
@@ -337,6 +340,35 @@ namespace WindowGrid
                 Ui.Get(TextId.UpdateBalloonText, AppInfo.Version), ToolTipIcon.Info);
         }
 
+        /// <summary>Status im Kopf des Tray-Menüs: grün = aktiv, grau = pausiert.</summary>
+        private void SetHeaderStatus(MenuHeader header)
+        {
+            header.Status = _settings.Paused ? Ui.Get(TextId.Paused) : Ui.Get(TextId.TrayActive, KeyNames.Get(_settings.ResizeKey));
+            header.StatusColor = _settings.Paused ? MenuHeader.StatusOff : MenuHeader.StatusActive;
+            header.Size = header.GetPreferredSize(Size.Empty);
+        }
+
+        /// <summary>"1.85.2026.1204" → "1.85" (Kopf des Tray-Menüs).</summary>
+        private static string Short(string full)
+        {
+            string[] parts = (full ?? "").Split('.');
+            return parts.Length >= 2 ? parts[0] + "." + parts[1] : full;
+        }
+
+        /// <summary>Schalter im Tray-Menü lassen das Menü offen (globale Vorgabe).</summary>
+        private static void KeepOpenForToggles(ContextMenuStrip menu)
+        {
+            menu.Closing += delegate (object sender, ToolStripDropDownClosingEventArgs e)
+            {
+                if (e.CloseReason != ToolStripDropDownCloseReason.ItemClicked) return;
+                foreach (ToolStripItem i in menu.Items)
+                {
+                    GlyphMenuItem g = i as GlyphMenuItem;
+                    if (g != null && g.IsToggle && g.Selected && g.Enabled) { e.Cancel = true; return; }
+                }
+            };
+        }
+
         private static string ShortVersion
         {
             get
@@ -417,40 +449,45 @@ namespace WindowGrid
             MenuHeader header = new MenuHeader(_menuTheme, _menuScale, icon);
             header.Title = "WindowGrid";
             header.Badge = !Demo.Active && Autostart.IsElevated ? "ADMIN" : null;
-            header.Version = "v" + ShortVersion;
-            header.Status = _settings.Paused ? Ui.Get(TextId.Paused) : Ui.Get(TextId.TrayActive, KeyNames.Get(_settings.ResizeKey));
-            header.StatusColor = _settings.Paused ? Color.FromArgb(150, 150, 150) : Color.FromArgb(34, 160, 80);
-            header.Size = header.GetPreferredSize(Size.Empty);
+            // neue Version auch im Kopf: "v1.84 → 1.85" in Akzentfarbe
+            ReleaseInfo update = Demo.Active ? null : Updater.Available;
+            header.VersionHighlight = update != null;
+            header.Version = "v" + ShortVersion + (update != null ? " \u2192 " + Short(update.Version) : "");
+            SetHeaderStatus(header);
             _menu.Items.Add(header);
             _menu.Items.Add(new ToolStripSeparator());
 
-            // ---------- Update verfügbar ----------
-            ReleaseInfo update = Demo.Active ? null : Updater.Available;
-            if (update != null)
-            {
-                GlyphMenuItem upd = Item(Ui.Get(TextId.InstallVersion, update.Version), MenuHelper.Download,
-                    delegate { Updater.InstallInteractive(VisibleForm, _invoker, null); });
-                upd.Font = new Font(_menu.Font, FontStyle.Bold);
-                _menu.Items.Add(upd);
-                _menu.Items.Add(new ToolStripSeparator());
-            }
-
-            // ---------- Einträge ----------
+            // Einheitlicher Aufbau (globale Vorgabe, Referenz Wake on LAN 1.91):
+            // Einstellungen | Funktionen | Programm-Schalter | Update, Info, Beenden
+            // WindowGrid hat kein Hauptfenster: "Einstellungen …" ist der fette Eintrag (wie ein Klick auf das Symbol)
             GlyphMenuItem settings = Item(Ui.Get(TextId.SettingsMenu), MenuHelper.Settings, ShowSettings);
             settings.Font = new Font(_menu.Font, FontStyle.Bold);
             _menu.Items.Add(settings);
+            _menu.Items.Add(new ToolStripSeparator());
 
-            GlyphMenuItem pause = Item(Ui.Get(TextId.Pause), MenuHelper.Pause, delegate { SetPaused(!_settings.Paused); });
+            GlyphMenuItem pause = null;
+            pause = Item(Ui.Get(TextId.Pause), MenuHelper.Pause, delegate
+            {
+                SetPaused(!_settings.Paused);
+                // Menü bleibt offen: Schalter und Status sofort neu zeichnen
+                pause.ToggleOn = _settings.Paused;
+                SetHeaderStatus(header);
+                _menu.Invalidate();
+            });
             MakeToggle(pause, _settings.Paused);
             _menu.Items.Add(pause);
+            _menu.Items.Add(new ToolStripSeparator());
 
-            bool autoOn = Demo.Active || Autostart.IsEnabled;
-            GlyphMenuItem auto = Item(Ui.Get(TextId.StartWithWindows), MenuHelper.Startup, delegate
+            GlyphMenuItem auto = null;
+            auto = Item(Ui.Get(TextId.StartWithWindows), MenuHelper.Startup, delegate
             {
-                if (!Autostart.Set(!autoOn))
+                if (Demo.Active) return;
+                if (!Autostart.Set(!Autostart.IsEnabled))
                     MessageBox.Show(Ui.Get(TextId.TrayAutostartFailed), "WindowGrid", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                auto.ToggleOn = Autostart.IsEnabled;
+                _menu.Invalidate();
             });
-            MakeToggle(auto, autoOn);
+            MakeToggle(auto, Demo.Active || Autostart.IsEnabled);
             _menu.Items.Add(auto);
             if (!Autostart.IsElevated)
                 _menu.Items.Add(Item(Ui.Get(TextId.RestartAsAdmin), MenuHelper.Shield, delegate
@@ -459,6 +496,14 @@ namespace WindowGrid
                 }));
             _menu.Items.Add(new ToolStripSeparator());
 
+            // ---------- Update (nur bei neuer Version), Info, Beenden ----------
+            if (update != null)
+            {
+                GlyphMenuItem upd = Item(Ui.Get(TextId.InstallVersion, update.Version), MenuHelper.Download,
+                    delegate { Updater.InstallInteractive(VisibleForm, _invoker, null); });
+                upd.Font = new Font(_menu.Font, FontStyle.Bold);
+                _menu.Items.Add(upd);
+            }
             _menu.Items.Add(Item(Ui.Get(TextId.About), MenuHelper.Info, delegate
             {
                 AboutDialog.ShowFor(_form != null && !_form.IsDisposed && _form.Visible ? _form : null);
@@ -546,6 +591,8 @@ namespace WindowGrid
                     }
                     UpdateTray();
                     _engine.UpdateHotkeys(); // Strg+Win+Alt+1–9 an- oder abmelden
+                    // "Automatisch aktualisieren" eingeschaltet: gleich versuchen, wenn schon eine neue Version bekannt ist
+                    if (AboutDialog.AutoInstallChanged != null) AboutDialog.AutoInstallChanged();
                 };
                 _form.ExitRequested += delegate { ExitApp(); };
                 _form.FormClosed += delegate

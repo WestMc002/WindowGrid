@@ -70,7 +70,7 @@ Raster verwenden die Werte "Spalten" und "Zeilen" darüber.
 
 Ausnahmen
 ---------
-Einstellungen -> Seite "Allgemein" -> "Ausnahmen": Bei den dort eingetragenen Programmen
+Einstellungen -> Seite "Ausnahmen": Bei den dort eingetragenen Programmen
 zeigt WindowGrid kein Raster und setzt sie nicht per Tastenkürzel – z. B. Spiele
 oder Programme, die die Leertaste beim Ziehen selbst brauchen. Eingetragen wird
 der Programmname ohne ".exe", mehrere mit Semikolon getrennt. Gerade geöffnete
@@ -129,7 +129,8 @@ eine neue Version gibt; läuft WindowGrid länger, wird alle 6 Stunden nachgeseh
 https://github.com/WestMc002/WindowGrid/releases
 Gibt es eine, erscheinen
   - ein Hinweis im Infobereich (Klick darauf startet das Update),
-  - im Tray-Menü oben der Eintrag "Update auf <Version> installieren …",
+  - im Tray-Menü unten über "Info" fett "Update auf <Version> installieren …",
+    im Kopf des Menüs zusätzlich "v<alt> → <neu>",
   - im Einstellungsfenster oben eine Hinweisleiste mit "Jetzt aktualisieren",
     "Release-Seite" und "Später".
 "Jetzt aktualisieren" lädt das ZIP von GitHub, beendet WindowGrid, ersetzt
@@ -154,10 +155,11 @@ Im Fenster "Info über WindowGrid" stehen unter "Updates" der Stand (aktuell,
 neue Version oder Fehler) und das Datum der letzten Prüfung. Daneben prüft
 "Jetzt prüfen" sofort; bei einer neuen Version steht dort "Aktualisieren".
 Bei einem Fehler steht dort eine kurze Meldung; "Details" klappt den genauen Text auf.
-Mit dem Schalter "Automatisch prüfen" lässt sich die Prüfung abschalten.
+Mit dem Schalter "Automatisch prüfen" (Einstellungen -> Seite "Allgemein" -> "Updates")
+lässt sich die Prüfung abschalten; das Info-Fenster zeigt dann "Automatische Prüfung aus".
 
-Automatisch aktualisieren (Schalter im Fenster "Info über WindowGrid", Standard aus,
-nur zusammen mit "Automatisch prüfen"): Findet die Prüfung eine neue Version, wird sie
+Automatisch aktualisieren (Schalter unter Einstellungen -> "Allgemein" -> "Updates",
+Standard aus, nur zusammen mit "Automatisch prüfen", gilt nach "Speichern"): Findet die Prüfung eine neue Version, wird sie
 ohne Rückfrage installiert – aber erst, wenn WindowGrid gerade nicht beschäftigt ist
 (kein Fenster wird gezogen, keine ungespeicherten Einstellungen, kein Dialog offen);
 sonst wird es alle 5 Minuten erneut versucht. WindowGrid startet danach von selbst neu,
@@ -167,19 +169,22 @@ WindowGrid unter "Programme", fragt Windows bei jedem Update nach Administratorr
 
 Tray-Symbol (unten rechts neben der Uhr)
 ----------------------------------------
-- Linksklick        -> Einstellungen
+- Linksklick oder Doppelklick -> Einstellungen
 - Rechtsklick       -> Menü im Windows-11-Stil: oben Status (Aktiv/Pausiert,
-                       ADMIN-Kennzeichen), darunter Einstellungen, Pausieren und
-                       Mit Windows starten (als Schalter), Mit Administratorrechten
-                       neu starten (nur ohne Adminrechte), Info über WindowGrid, Beenden
+                       ADMIN-Kennzeichen, bei neuer Version "v<alt> → <neu>"),
+                       darunter Einstellungen; Pausieren (Schalter); Mit Windows
+                       starten (Schalter), Mit Administratorrechten neu starten
+                       (nur ohne Adminrechte); unten ggf. das Update, Info über
+                       WindowGrid und Beenden. Schalter lassen das Menü offen.
 - Klick auf die Versionsnummer im Einstellungsfenster öffnet ebenfalls "Info über WindowGrid"
   (Logo, Version, Anleitung, Ordner mit den Sicherungen).
 - Programm nochmal starten öffnet ebenfalls die Einstellungen.
 
 Einstellungen
 -------------
-Links die Navigation mit den Seiten Raster, Bedienung, Schnellzonen, Darstellung und
-Allgemein. Oben links klappt der Knopf mit den drei Strichen die Navigation ein oder
+Links die Navigation mit den Seiten Raster, Bedienung, Schnellzonen, Darstellung,
+Ausnahmen und Allgemein. Jede Einstellung steht in einer eigenen Zeile mit kurzer
+Erklärung darunter. Oben links klappt der Knopf mit den drei Strichen die Navigation ein oder
 aus, die Stecknadel pinnt sie an. Nicht angepinnt klappt sie auch aus, wenn die
 Maus kurz auf ihr verweilt. Unten in der Navigation: "Extras" (Info, Anleitung,
 Fehlerprotokoll, Export/Import, Standardwerte) und "Beenden" (beendet WindowGrid ganz).
@@ -194,7 +199,12 @@ der Seite geht nichts verloren.
 - Abdunkelung       : wie stark der Bildschirm hinter dem Raster abgedunkelt wird
 - Farbe             : Windows-Akzentfarbe oder eigene Farbe
 - Freie Felder      : Maßlinien zum Bildschirmrand ein-/ausblenden
-- Mit Windows starten (Eintrag unter HKCU\...\Run)
+- Allgemein         : Karten "Allgemein" (Sprache, Windows-Andocklayouts),
+                      "Start und Hintergrund" (Mit Windows starten) und "Updates"
+                      (Automatisch prüfen, Automatisch aktualisieren)
+- Mit Windows starten (Eintrag unter HKCU\...\Run). Im Tray-Menü wirkt der Schalter
+                      sofort; "Speichern" überschreibt ihn nur, wenn er auf der Seite
+                      umgeschaltet wurde.
 - Sprache           : Automatisch (nach der Anzeigesprache von Windows: Deutsch bei
                       deutschem Windows, Slowakisch bei slowakischem, sonst Englisch),
                       Deutsch, English oder Slovenčina. Gilt nach "Speichern" sofort.

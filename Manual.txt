@@ -70,7 +70,7 @@ very wide screen. Monitors without a grid of their own use the values
 
 Exceptions
 ----------
-Settings -> page "General" -> "Exceptions": for the programs entered there,
+Settings -> page "Exceptions": for the programs entered there,
 WindowGrid shows no grid and does not move them with the keyboard shortcuts – e.g.
 games or programs that need the Space key themselves while dragging. Enter the
 program name without ".exe", several separated by semicolons. Programs that are
@@ -130,7 +130,8 @@ GitHub for a new version; if WindowGrid keeps running, it looks again every
 https://github.com/WestMc002/WindowGrid/releases
 If there is one, you will see
   - a notification in the notification area (clicking it starts the update),
-  - at the top of the tray menu the item "Install update <version> …",
+  - at the bottom of the tray menu, above "About", in bold "Install update <version> …",
+    and in the menu header "v<old> → <new>",
   - at the top of the settings window a bar with "Update now",
     "Release page" and "Later".
 "Update now" downloads the ZIP from GitHub, exits WindowGrid, replaces
@@ -155,10 +156,11 @@ In the "About WindowGrid" window, "Updates" shows the status (up to date, new
 version or error) and the date of the last check. Next to it, "Check now"
 checks right away; if there is a new version, it shows "Update" instead.
 If there is an error, a short message appears; "Details" expands the full text.
-The "Check automatically" switch turns the check off.
+The "Check automatically" switch (Settings -> page "General" -> "Updates") turns
+the check off; the About window then shows "Automatic check off".
 
-Update automatically (switch in the "About WindowGrid" window, off by default,
-only together with "Check automatically"): if the check finds a new version, it
+Update automatically (switch under Settings -> "General" -> "Updates", off by
+default, only together with "Check automatically", takes effect after "Save"): if the check finds a new version, it
 is installed without asking – but only when WindowGrid is not busy (no window is
 being dragged, no unsaved settings, no dialog open); otherwise it tries again
 every 5 minutes. WindowGrid then restarts by itself, in the notification area or
@@ -168,19 +170,22 @@ Only the program version is transmitted (required by GitHub), no personal data.
 
 Tray icon (bottom right next to the clock)
 ------------------------------------------
-- Left click        -> Settings
+- Left click or double click -> Settings
 - Right click       -> Windows 11 style menu: status at the top (Active/Paused,
-                       ADMIN label), below it Settings, Pause and Start with
-                       Windows (as switches), Restart as administrator (only
-                       without administrator rights), About WindowGrid, Exit
+                       ADMIN label, "v<old> → <new>" when there is a new version),
+                       below it Settings; Pause (switch); Start with Windows
+                       (switch), Restart as administrator (only without
+                       administrator rights); at the bottom the update if there
+                       is one, About WindowGrid and Exit. Switches keep the menu open.
 - Clicking the version number in the settings window also opens "About WindowGrid"
   (logo, version, manual, folder with the backups).
 - Starting the program again also opens the settings.
 
 Settings
 --------
-On the left, the navigation with the pages Grid, Controls, Quick zones, Appearance
-and General. The button with the three lines at the top left collapses or expands
+On the left, the navigation with the pages Grid, Controls, Quick zones, Appearance,
+Exceptions and General. Every setting is a row of its own with a short explanation
+below it. The button with the three lines at the top left collapses or expands
 the navigation, the pin pins it. When not pinned, it also expands when the mouse
 rests on it briefly. At the bottom of the navigation: "Tools" (About, manual,
 error log, export/import, defaults) and "Exit" (exits WindowGrid completely).
@@ -195,7 +200,12 @@ is lost when switching pages.
 - Dimming           : how much the screen behind the grid is darkened
 - Color             : Windows accent color or a custom color
 - Free cells        : show/hide the measuring lines to the screen edge
-- Start with Windows (entry under HKCU\...\Run)
+- General           : cards "General" (language, Windows snap layouts),
+                      "Startup and background" (Start with Windows) and "Updates"
+                      (Check automatically, Update automatically)
+- Start with Windows (entry under HKCU\...\Run). The switch in the tray menu takes
+                      effect immediately; "Save" only overrides it if it was
+                      switched on the page.
 - Language          : Automatic (from the Windows display language: German on a
                       German Windows, Slovak on a Slovak one, otherwise English),
                       Deutsch, English or Slovenčina. Takes effect right after
