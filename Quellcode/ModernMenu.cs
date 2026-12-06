@@ -479,6 +479,7 @@ namespace WindowGrid
         public const char Game = '\uE7FC';
         public const char Keyboard = '\uE765';
         public const char Settings = '\uE713';
+        public const char Wrench = '\uE90F'; // Schraubenschlüssel für "Extras" (globale Vorgabe vom 06.12.2026)
         public const char Refresh = '\uE72C';
         public const char Add = '\uE710';
         public const char Document = '\uE8A5';

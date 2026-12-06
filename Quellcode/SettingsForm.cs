@@ -378,7 +378,7 @@ namespace WindowGrid
             }
             _navItems[0].Selected = true;
             // unten: Extras (Zahnrad, öffnet ein Menü rechts über dem Knopf), darunter Beenden
-            _navMore = AddNav(Ui.Get(TextId.Extras), MenuHelper.Settings, ShowMoreMenu);
+            _navMore = AddNav(Ui.Get(TextId.Extras), MenuHelper.Wrench, ShowMoreMenu);
             _navQuit = AddNav(Ui.Get(TextId.Exit), MenuHelper.Power, QuitProgram);
             _tips.SetToolTip(_navQuit, Ui.Get(TextId.ExitHint));
             Controls.Add(_nav); // liegt ausgeklappt über dem Inhalt
