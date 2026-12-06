@@ -49,12 +49,23 @@ namespace WindowGrid
         /// </summary>
         public static string ShownVersion
         {
-            get
-            {
-                if (!Demo.Active) return Version;
-                string[] p = Version.Split('.');
-                return p.Length >= 2 ? p[0] + "." + p[1] : Version;
-            }
+            get { return DisplayVersion; }
+        }
+
+        /// <summary>
+        /// Angezeigte Version: nur Haupt.Neben (z. B. 1.87, globale Vorgabe „Kurze Versionsnummer“); die volle Nummer
+        /// mit Datum bleibt in der Dateiversion und steht im Info-Fenster im Tooltip.
+        /// </summary>
+        public static string DisplayVersion
+        {
+            get { return ShortVersion(Version); }
+        }
+
+        /// <summary>"1.87.2026.1206" → "1.87"; kurze Nummern bleiben unverändert.</summary>
+        public static string ShortVersion(string version)
+        {
+            string[] parts = (version ?? "").Split('.');
+            return parts.Length > 2 ? parts[0] + "." + parts[1] : version ?? "";
         }
     }
 

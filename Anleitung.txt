@@ -232,7 +232,9 @@ Erstellen
 WindowGrid über das Tray-Menü beenden, dann Erstellen.bat doppelklicken. Sie
   1. wartet, bis WindowGrid beendet ist,
   2. zählt die Version automatisch hoch (1.<Nebenversion>.<Jahr>.<MonatTag>;
-     Nebenversion = höchste vorhandene + 1) und erzeugt Quellcode\VersionInfo.cs,
+     Nebenversion = höchste vorhandene + 1) und erzeugt Quellcode\VersionInfo.cs;
+     angezeigt wird nur 1.<Nebenversion>, die volle Nummer steht in der Dateiversion
+     und im Info-Fenster im Tooltip der Version,
   3. kompiliert mit dem in Windows enthaltenen C#-Compiler (.NET Framework 4.x),
      zuerst als WindowGrid.neu.exe – bei Fehlern bleibt die alte EXE erhalten,
   4. verschiebt die bisherige EXE nach Backup\WindowGrid v<alte Version>,

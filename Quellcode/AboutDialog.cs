@@ -135,6 +135,8 @@ namespace WindowGrid
             card.Size = new Size(W - S(48), S(18) * 2 + rowCount * S(26) + S(49)); // + Zeile "Updates" (die Schalter stehen in den Einstellungen)
             _infoCard = card;
             ToolTip tip = new ModernToolTip();
+            // volle Versionsnummer mit Datum nur im Tooltip (globale Vorgabe „Kurze Versionsnummer“)
+            if (!Demo.Active) tip.SetToolTip(version, "Build " + AppInfo.Version);
             for (int i = 0; i < rowCount; i++)
             {
                 int ry = S(18) + i * S(26);

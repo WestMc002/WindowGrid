@@ -233,7 +233,9 @@ Building
 Exit WindowGrid from the tray menu, then double-click Erstellen.bat. It
   1. waits until WindowGrid has exited,
   2. increases the version automatically (1.<minor>.<year>.<monthday>;
-     minor = highest existing + 1) and creates Quellcode\VersionInfo.cs,
+     minor = highest existing + 1) and creates Quellcode\VersionInfo.cs;
+     only 1.<minor> is shown, the full number is in the file version and in the
+     tooltip of the version in the About window,
   3. compiles with the C# compiler included in Windows (.NET Framework 4.x),
      first as WindowGrid.neu.exe – if there are errors, the old EXE is kept,
   4. moves the previous EXE to Backup\WindowGrid v<old version>,

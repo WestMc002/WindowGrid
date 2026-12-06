@@ -123,7 +123,7 @@ namespace WindowGrid
                 string result = Updater.LastResult(Program.UpdateAttempt);
                 // kurze, verständliche Meldung; der technische Text steht im Fehlerprotokoll
                 if (result != null && result.StartsWith("OK "))
-                    _tray.ShowBalloonTip(6000, Ui.Get(TextId.AppUpdated), Ui.Get(TextId.VersionInstalled, result.Substring(2).Trim()), ToolTipIcon.Info);
+                    _tray.ShowBalloonTip(6000, Ui.Get(TextId.AppUpdated), Ui.Get(TextId.VersionInstalled, AppInfo.ShortVersion(result.Substring(2).Trim())), ToolTipIcon.Info);
                 else if (result != null && result.StartsWith("ZURUECK"))
                     _tray.ShowBalloonTip(6000, Ui.Get(TextId.PreviousVersionRestored), Ui.Get(TextId.RetryUpdateHint), ToolTipIcon.Info);
                 else if (result != null)
@@ -336,8 +336,8 @@ namespace WindowGrid
             if (r == null || r.Version == _notifiedVersion) return;
             _notifiedVersion = r.Version;
             _balloonIsUpdate = true;
-            _tray.ShowBalloonTip(10000, Ui.Get(TextId.UpdateBalloonTitle, r.Version),
-                Ui.Get(TextId.UpdateBalloonText, AppInfo.Version), ToolTipIcon.Info);
+            _tray.ShowBalloonTip(10000, Ui.Get(TextId.UpdateBalloonTitle, AppInfo.ShortVersion(r.Version)),
+                Ui.Get(TextId.UpdateBalloonText, AppInfo.DisplayVersion), ToolTipIcon.Info);
         }
 
         /// <summary>Status im Kopf des Tray-Menüs: grün = aktiv, grau = pausiert.</summary>
@@ -346,13 +346,6 @@ namespace WindowGrid
             header.Status = _settings.Paused ? Ui.Get(TextId.Paused) : Ui.Get(TextId.TrayActive, KeyNames.Get(_settings.ResizeKey));
             header.StatusColor = _settings.Paused ? MenuHeader.StatusOff : MenuHeader.StatusActive;
             header.Size = header.GetPreferredSize(Size.Empty);
-        }
-
-        /// <summary>"1.85.2026.1204" → "1.85" (Kopf des Tray-Menüs).</summary>
-        private static string Short(string full)
-        {
-            string[] parts = (full ?? "").Split('.');
-            return parts.Length >= 2 ? parts[0] + "." + parts[1] : full;
         }
 
         /// <summary>Schalter im Tray-Menü lassen das Menü offen (globale Vorgabe).</summary>
@@ -367,15 +360,6 @@ namespace WindowGrid
                     if (g != null && g.IsToggle && g.Selected && g.Enabled) { e.Cancel = true; return; }
                 }
             };
-        }
-
-        private static string ShortVersion
-        {
-            get
-            {
-                Version v = Assembly.GetExecutingAssembly().GetName().Version;
-                return v.Major + "." + v.Minor;
-            }
         }
 
         internal static Icon LoadIcon(int size)
@@ -452,7 +436,7 @@ namespace WindowGrid
             // neue Version auch im Kopf: "v1.84 → 1.85" in Akzentfarbe
             ReleaseInfo update = Demo.Active ? null : Updater.Available;
             header.VersionHighlight = update != null;
-            header.Version = "v" + ShortVersion + (update != null ? " \u2192 " + Short(update.Version) : "");
+            header.Version = "v" + AppInfo.DisplayVersion + (update != null ? " \u2192 " + AppInfo.ShortVersion(update.Version) : "");
             SetHeaderStatus(header);
             _menu.Items.Add(header);
             _menu.Items.Add(new ToolStripSeparator());
@@ -499,7 +483,7 @@ namespace WindowGrid
             // ---------- Update (nur bei neuer Version), Info, Beenden ----------
             if (update != null)
             {
-                GlyphMenuItem upd = Item(Ui.Get(TextId.InstallVersion, update.Version), MenuHelper.Download,
+                GlyphMenuItem upd = Item(Ui.Get(TextId.InstallVersion, AppInfo.ShortVersion(update.Version)), MenuHelper.Download,
                     delegate { Updater.InstallInteractive(VisibleForm, _invoker, null); });
                 upd.Font = new Font(_menu.Font, FontStyle.Bold);
                 _menu.Items.Add(upd);

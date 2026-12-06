@@ -110,9 +110,9 @@ namespace WindowGrid
             show = show && r != null;
             if (show)
             {
-                _bar.Text = Ui.Get(TextId.UpdateAvailableInstalled, r.Version, AppInfo.Version);
-                _bar.NewVersion = r.Version;
-                _bar.Installed = AppInfo.Version;
+                _bar.Text = Ui.Get(TextId.UpdateAvailableInstalled, AppInfo.ShortVersion(r.Version), AppInfo.DisplayVersion);
+                _bar.NewVersion = AppInfo.ShortVersion(r.Version);
+                _bar.Installed = AppInfo.DisplayVersion;
                 _bar.Invalidate();
             }
             if (show == _barShown) return;
@@ -181,7 +181,7 @@ namespace WindowGrid
                 Updater.InstallInteractive(this, this, delegate (bool busy)
                 {
                     _bar.Install.Enabled = _bar.Page.Enabled = _bar.Later.Enabled = !busy;
-                    if (busy) _bar.Text = Ui.Get(TextId.DownloadingVersion, Updater.Available.Version);
+                    if (busy) _bar.Text = Ui.Get(TextId.DownloadingVersion, AppInfo.ShortVersion(Updater.Available.Version));
                     else ShowUpdateBar(true);
                     _bar.Invalidate();
                 });
@@ -224,6 +224,7 @@ namespace WindowGrid
             monitors.Controls.Add(monitorsSub);
             _monitors = new MonitorsEditor(monitors, _sc);
             _pages[0].AutoScroll = true; // erst ab fünf Monitoren nötig
+            _pages[0].HandleCreated += delegate { ThemeScrollbars(); };
 
             // ================= Seite 2: Bedienung =================
             Card input = MakeCard(_pages[1], Ui.Get(TextId.Controls), new Rectangle(cardX, 0, cardW, S(300)));
@@ -297,6 +298,7 @@ namespace WindowGrid
             _excluded = new ExcludeEditor(exclude, _sc);
             exclude.Height = S(_excluded.CardHeight);
             _pages[4].AutoScroll = true; // viele laufende Programme
+            _pages[4].HandleCreated += delegate { ThemeScrollbars(); };
 
             // ================= Seite 6: Allgemein =================
             // feste Reihenfolge der Karten (globale Vorgabe): Allgemein, Start und Hintergrund, Updates
@@ -888,6 +890,20 @@ namespace WindowGrid
 
         private Label _lastInfo; // Erklärung der zuletzt angelegten Zeile (PlaceHotkey kürzt sie)
 
+        /// <summary>Bildlaufleisten der Seiten im dunklen Modus dunkel (Windows-Design „DarkMode_Explorer“).</summary>
+        private void ThemeScrollbars()
+        {
+            if (_pages == null) return;
+            foreach (Panel page in _pages)
+            {
+                if (page == null || !page.AutoScroll || !page.IsHandleCreated) continue;
+                try { SetWindowTheme(page.Handle, Theme.Current.Dark ? "DarkMode_Explorer" : "Explorer", null); } catch { }
+            }
+        }
+
+        [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        private static extern int SetWindowTheme(IntPtr hwnd, string appName, string idList);
+
         /// <summary>"Automatisch aktualisieren" nur bedienbar, wenn "Automatisch prüfen" an ist.</summary>
         private void SyncAutoInstall()
         {
@@ -1069,6 +1085,7 @@ namespace WindowGrid
             ForeColor = p.Text;
             ApplyTheme(this, p);
             SyncAutoInstall(); // gesperrte Zeile grau
+            ThemeScrollbars();
             if (IsHandleCreated) NativeMethods.UseDarkTitleBar(Handle, p.Dark);
             InvalidateAll(this);
         }
