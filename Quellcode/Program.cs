@@ -40,15 +40,22 @@ namespace WindowGrid
             // ab 1.68 folgt die Versuchskennung (32 Hex-Zeichen): nur das Ergebnis genau dieses Versuchs lesen
             int at = Array.FindIndex(args, a => string.Equals(a, "--nach-update", StringComparison.OrdinalIgnoreCase));
             if (at >= 0 && at + 1 < args.Length && Updater.IsAttemptId(args[at + 1])) UpdateAttempt = args[at + 1];
-            // „--aktualisieren <Prozess-ID> <Startzeit>“: Kennung der alten (erhöhten) Instanz, auf deren Ende gewartet wird
+            // „--aktualisieren <Prozess-ID> <Kennung>“ (ab 1.89): Prozess-ID der alten (erhöhten) Instanz und einmalige
+            // Kennung ihres Updateauftrags. Installiert wird nur, wenn die alte Instanz den Auftrag über ihren Kanal
+            // erteilt hat und diese Instanz ihn übernommen und bestätigt hat (Vorgabe vom 07.12.2026). Sonst (z. B. von
+            // Hand mit „--aktualisieren“ gestartet) normal starten, ohne zu installieren; der Grund steht im Protokoll.
             int an = Array.FindIndex(args, a => string.Equals(a, "--aktualisieren", StringComparison.OrdinalIgnoreCase));
-            InstallNow = an >= 0;
+            InstallNow = false;
             int oldPid = 0;
             long oldStart = 0;
-            if (an >= 0 && an + 2 < args.Length)
+            if (an >= 0)
             {
-                int.TryParse(args[an + 1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out oldPid);
-                long.TryParse(args[an + 2], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out oldStart);
+                string token = an + 2 < args.Length ? args[an + 2] : null;
+                if (an + 1 < args.Length)
+                    int.TryParse(args[an + 1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out oldPid);
+                string refused = Updater.AcceptRestart(oldPid, token, out oldStart);
+                if (refused == null) InstallNow = true;
+                else Log.Write("Update", "Start mit „--aktualisieren“ ohne Updateauftrag – nicht installiert (" + refused + ").");
             }
             // /neustart: Neustart mit Administratorrechten (Fenster von Admin-Programmen anordnen)
             bool restart = afterUpdate || InstallNow || Array.Exists(args, a => string.Equals(a, "/neustart", StringComparison.OrdinalIgnoreCase));

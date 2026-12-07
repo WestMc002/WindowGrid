@@ -149,6 +149,9 @@ nächsten Update an, die vorherige Version wiederherzustellen, und startet danac
 Liegt WindowGrid in einem Ordner ohne Schreibrechte (z. B. unter Programme), fragt
 Windows einmal nach Administratorrechten; danach startet WindowGrid trotzdem mit
 normalen Rechten neu.
+Läuft WindowGrid selbst mit Administratorrechten, startet es sich für das Update mit
+normalen Rechten neu und übergibt den Auftrag direkt an die neue Instanz; nur mit
+diesem bestätigten Auftrag wird installiert.
 Im Projektordner (mit Erstellen.bat) wird nicht automatisch ersetzt – dort öffnet
 sich stattdessen die Release-Seite.
 Im Fenster "Info über WindowGrid" stehen unter "Updates" der Stand (aktuell,
@@ -223,7 +226,8 @@ der Seite geht nichts verloren.
 
 Die Einstellungen liegen in "%LOCALAPPDATA%\WindowGrid\WindowGrid.ini" (wie bei den
 anderen Programmen). Eine WindowGrid.ini früherer Versionen neben der EXE wird beim
-ersten Start automatisch dorthin übernommen.
+ersten Start automatisch dorthin übernommen. Ist sie größer als 1 MB, wird sie nicht
+übernommen und bleibt unverändert am bisherigen Ort.
 Fehler (z. B. beim Update oder beim Autostart) schreibt WindowGrid in
 "%LOCALAPPDATA%\WindowGrid\Fehler.log".
 

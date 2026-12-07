@@ -214,21 +214,50 @@ namespace WindowGrid
 
         /// <summary>
         /// Übernimmt eine WindowGrid.ini vom früheren Ort nach %LOCALAPPDATA%\WindowGrid und löscht die alte Datei,
-        /// damit es nur noch eine gibt. Klappt das Kopieren nicht, wird die alte Datei weiter gelesen.
+        /// damit es nur noch eine gibt. Ab 1.89 wird die Altdatei zuerst begrenzt gelesen (ein Öffnen, höchstens 1 MB):
+        /// Ist sie größer, bleibt sie unverändert am alten Ort und wird nicht übernommen (vorher wurde sie vollständig
+        /// kopiert und gelöscht und erst danach beim Laden abgelehnt). Geschrieben wird genau der gelesene Inhalt in
+        /// eine temporäre Datei, die dann den Namen WindowGrid.ini bekommt; gelöscht wird das Original erst danach.
+        /// Klappt das Übernehmen nicht, wird die alte Datei weiter gelesen.
         /// </summary>
         private static string MigrateOldFile()
         {
             foreach (string old in OldPaths)
             {
                 if (!File.Exists(old)) continue;
+                byte[] data;
+                try { data = SafeIo.ReadBytes(old, 1024 * 1024); }
+                catch (Exception ex)
+                {
+                    Log.Write("Einstellungen übernehmen", ex);
+                    continue;
+                }
+                if (data == null)
+                {
+                    Log.Write("Einstellungen übernehmen", "Eine frühere WindowGrid.ini ist größer als 1 MB – nicht übernommen, sie bleibt unverändert am bisherigen Ort.");
+                    continue;
+                }
+                string temp = null;
                 try
                 {
                     Directory.CreateDirectory(DataDirectory);
-                    File.Copy(old, DataPath, false);
-                    try { File.Delete(old); } catch { } // z. B. Ordner ohne Schreibrechte: alte Datei bleibt, wird aber nicht mehr gelesen
-                    return DataPath;
+                    temp = Path.Combine(DataDirectory, "WindowGrid.ini." + Guid.NewGuid().ToString("N") + ".tmp");
+                    using (FileStream fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        fs.Write(data, 0, data.Length);
+                        fs.Flush(true);
+                    }
+                    File.Move(temp, DataPath); // schlägt fehl, wenn es WindowGrid.ini inzwischen gibt – nichts überschreiben
+                    temp = null;
                 }
-                catch { return old; }
+                catch (Exception ex)
+                {
+                    Log.Write("Einstellungen übernehmen", ex);
+                    if (temp != null) try { File.Delete(temp); } catch { }
+                    return File.Exists(DataPath) ? DataPath : old;
+                }
+                try { File.Delete(old); } catch { } // z. B. Ordner ohne Schreibrechte: alte Datei bleibt, wird aber nicht mehr gelesen
+                return DataPath;
             }
             return null;
         }

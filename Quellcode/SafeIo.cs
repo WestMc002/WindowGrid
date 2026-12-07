@@ -48,14 +48,24 @@ namespace WindowGrid
         /// </summary>
         internal static string ReadText(string path, int max)
         {
+            byte[] data = ReadBytes(path, max);
+            if (data == null) return null;
+            using (StreamReader r = new StreamReader(new MemoryStream(data), Encoding.UTF8, true))
+                return r.ReadToEnd();
+        }
+
+        /// <summary>Datei mit einem einzigen Öffnen lesen, höchstens max Bytes; null, wenn sie größer ist.</summary>
+        internal static byte[] ReadBytes(string path, int max)
+        {
             using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
                 byte[] buf = new byte[max + 1];
                 int total = 0, n;
                 while (total < buf.Length && (n = fs.Read(buf, total, buf.Length - total)) > 0) total += n;
                 if (total > max) return null;
-                using (StreamReader r = new StreamReader(new MemoryStream(buf, 0, total), Encoding.UTF8, true))
-                    return r.ReadToEnd();
+                byte[] data = new byte[total];
+                Buffer.BlockCopy(buf, 0, data, 0, total);
+                return data;
             }
         }
 

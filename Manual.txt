@@ -150,6 +150,9 @@ the previous version with the next update and restarts afterwards.
 If WindowGrid is in a folder without write access (e.g. under Program Files),
 Windows asks once for administrator rights; WindowGrid still restarts with
 normal rights afterwards.
+If WindowGrid itself runs with administrator rights, it restarts with normal
+rights for the update and hands the order directly to the new instance; it only
+installs with this confirmed order.
 In the project folder (with Erstellen.bat), nothing is replaced automatically –
 the release page opens instead.
 In the "About WindowGrid" window, "Updates" shows the status (up to date, new
@@ -224,7 +227,8 @@ is lost when switching pages.
 
 The settings are stored in "%LOCALAPPDATA%\WindowGrid\WindowGrid.ini" (as with
 the other programs). A WindowGrid.ini of earlier versions next to the EXE is moved
-there automatically at the first start.
+there automatically at the first start. If it is larger than 1 MB, it is not moved
+and stays unchanged at its previous location.
 Errors (e.g. during an update or autostart) are written by WindowGrid to
 "%LOCALAPPDATA%\WindowGrid\Fehler.log".
 
