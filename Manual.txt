@@ -152,7 +152,9 @@ Windows asks once for administrator rights; WindowGrid still restarts with
 normal rights afterwards.
 If WindowGrid itself runs with administrator rights, it restarts with normal
 rights for the update and hands the order directly to the new instance; it only
-installs with this confirmed order.
+installs with this confirmed order, and without asking again only exactly the
+version that was approved. If another version has been released in the meantime,
+WindowGrid asks again.
 In the project folder (with Erstellen.bat), nothing is replaced automatically –
 the release page opens instead.
 In the "About WindowGrid" window, "Updates" shows the status (up to date, new

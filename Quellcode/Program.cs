@@ -20,6 +20,8 @@ namespace WindowGrid
 
         /// <summary>„--aktualisieren“, aber das Ende der alten Instanz ließ sich nicht bestätigen: nicht installieren.</summary>
         internal static bool OldInstanceUnclear;
+        /// <summary>„--aktualisieren“ (ab 1.90): Version und SHA-256 des Release, dem die alte Instanz zugestimmt hat.</summary>
+        internal static string ApprovedVersion, ApprovedSha256;
 
         [STAThread]
         private static int Main(string[] args)
@@ -53,7 +55,7 @@ namespace WindowGrid
                 string token = an + 2 < args.Length ? args[an + 2] : null;
                 if (an + 1 < args.Length)
                     int.TryParse(args[an + 1], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out oldPid);
-                string refused = Updater.AcceptRestart(oldPid, token, out oldStart);
+                string refused = Updater.AcceptRestart(oldPid, token, out oldStart, out ApprovedVersion, out ApprovedSha256);
                 if (refused == null) InstallNow = true;
                 else Log.Write("Update", "Start mit „--aktualisieren“ ohne Updateauftrag – nicht installiert (" + refused + ").");
             }

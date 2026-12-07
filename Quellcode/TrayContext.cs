@@ -164,11 +164,22 @@ namespace WindowGrid
                     Updater.CheckAsync(_settings, _invoker, false, delegate { TryAutoUpdate(); });
             };
             _updateTimer.Start();
-            // „--aktualisieren“: mit normalen Rechten neu gestartet, um das Update zu installieren (ohne neue Rückfrage)
+            // „--aktualisieren“: mit normalen Rechten neu gestartet, um das Update zu installieren (ohne neue Rückfrage) –
+            // ab 1.90 aber nur das Release, dem in der alten Instanz zugestimmt wurde (Version und signierte Prüfsumme aus
+            // dem Auftrag). Ist inzwischen ein anderes Release veröffentlicht, erneut fragen (Rückfrage mit der neuen Version).
             if (Program.InstallNow && !Demo.Active && !Autostart.IsElevated)
                 Updater.CheckAsync(_settings, _invoker, false, delegate
                 {
-                    if (!Updater.CanInstall()) return;
+                    ReleaseInfo found = Updater.Available;
+                    if (found == null || !Updater.CanInstall()) return;
+                    if (!string.Equals(found.Version, Program.ApprovedVersion, StringComparison.Ordinal) ||
+                        !string.Equals(found.Sha256, Program.ApprovedSha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        Log.Write("Update", "Updateauftrag für Version " + Program.ApprovedVersion + ", gefunden wurde " +
+                            found.Version + " (oder eine andere Prüfsumme) – nicht ohne neue Zustimmung installiert.");
+                        Updater.InstallInteractive(VisibleForm, _invoker, null);
+                        return;
+                    }
                     Updater.InstallSilently(_invoker, trayOnly, delegate (string error)
                     {
                         MessageBox.Show(Ui.Get(TextId.UpdateFailedRunning, error),
@@ -207,7 +218,7 @@ namespace WindowGrid
             _autoRetry.Stop();
             if (restart)
             {
-                if (Updater.RestartUnelevated(VisibleForm == null)) ExitApp();
+                if (Updater.RestartUnelevated(VisibleForm == null, Updater.Available)) ExitApp();
                 return;
             }
             Updater.InstallSilently(_invoker, VisibleForm == null);
