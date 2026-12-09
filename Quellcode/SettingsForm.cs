@@ -592,6 +592,7 @@ namespace WindowGrid
                 if (item.Checked) current = item;
                 menu.Items.Add(item);
             }
+            menu.Items.Add(new MenuSpacer((int)(3 * _sc))); // Menü ohne Kopf: 3 × Skalierung (Vorgabe vom 10.12.2026)
             _language.Focus();
             MenuHelper.ShowOnScreen(menu, _language, new Point(_language.Width, _language.Height + S(4)), ToolStripDropDownDirection.BelowLeft);
             if (current != null) current.Select();
@@ -628,7 +629,7 @@ namespace WindowGrid
             m.Items.Add(MoreItem(m, theme, Ui.Get(TextId.ImportSettingsMenu), MenuHelper.Download, ImportSettings));
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add(MoreItem(m, theme, Ui.Get(TextId.Defaults), MenuHelper.Refresh, ResetDefaults));
-            m.Items.Add(new MenuSpacer((int)(6 * _sc)));
+            m.Items.Add(new MenuSpacer((int)(3 * _sc))); // Menü ohne Kopf: 3 × Skalierung (Vorgabe vom 10.12.2026)
 
             _moreMenu = m;
             _navMore.Selected = true; // ausgewählt, solange das Menü offen ist
@@ -1100,7 +1101,8 @@ namespace WindowGrid
                 if (c is Label)
                 {
                     string tag = c.Tag as string;
-                    c.ForeColor = tag == "error" ? ErrorColor(p) : tag == "ok" ? OkColor(p) : tag == "sub" ? p.SubText : p.Text;
+                    c.ForeColor = tag == "error" ? ErrorColor(p) : tag == "ok" ? OkColor(p) : tag == "sub" || tag == "head" ? p.SubText : p.Text;
+                    if (tag == "head" && onCard) c.BackColor = Card.HeaderColor(p); // Spaltenkopf (ab 1.91)
                 }
                 if (c is GridPreview) c.BackColor = p.Card;
                 if (c is TextField) continue; // zeichnet sich selbst passend zum Farbschema

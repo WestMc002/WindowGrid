@@ -774,6 +774,25 @@ namespace WindowGrid
         public string Title { get; set; }
         public float UiScale = 1f;
 
+        /// <summary>
+        /// Höhe eines grauen Spaltenkopfs oben in der Karte (Pixel, 0 = keiner). Ab 1.91 nach der globalen Vorgabe
+        /// „Listen in Karten“ (08.12.2026, Referenz Sync Pilot 1.140): Kopf und Liste in einer Karte mit gemeinsamem Rahmen.
+        /// </summary>
+        public int HeaderHeight;
+
+        /// <summary>
+        /// Feine Trennlinien oben an Zeilen (y in Pixeln), mit RowLineInset Einzug links und rechts (ab 1.91, Ergänzung
+        /// „Listen in Karten“ vom 10.12.2026: nicht direkt unter dem Kopf, also erst ab der zweiten Zeile eintragen).
+        /// </summary>
+        public readonly System.Collections.Generic.List<int> RowLines = new System.Collections.Generic.List<int>();
+        public int RowLineInset;
+
+        /// <summary>Farbe des Spaltenkopfs: Mitte zwischen Karten- und Fensterfarbe.</summary>
+        public static Color HeaderColor(Palette p)
+        {
+            return Theme.Blend(p.Card, p.Back, 0.5f);
+        }
+
         public Card()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
@@ -790,7 +809,22 @@ namespace WindowGrid
             using (GraphicsPath path = Theme.RoundRect(r, 8f * UiScale))
             {
                 using (SolidBrush b = new SolidBrush(p.Card)) g.FillPath(b, path);
+                if (HeaderHeight > 0)
+                {
+                    // Spaltenkopf oben in der Karte, mit denselben runden Ecken (nur oben, über die Form der Karte)
+                    Region old = g.Clip;
+                    g.SetClip(new Rectangle(0, 0, Width, HeaderHeight), CombineMode.Intersect);
+                    using (SolidBrush b = new SolidBrush(HeaderColor(p))) g.FillPath(b, path);
+                    g.Clip = old;
+                }
                 using (Pen pen = new Pen(p.CardBorder, 1f)) g.DrawPath(pen, path);
+            }
+            if (RowLines.Count > 0)
+            {
+                g.SmoothingMode = SmoothingMode.None;
+                using (Pen line = new Pen(p.CardBorder, 1f))
+                    foreach (int y in RowLines) g.DrawLine(line, RowLineInset, y, Width - 1 - RowLineInset, y);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
             }
             if (!string.IsNullOrEmpty(Title))
             {

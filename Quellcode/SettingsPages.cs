@@ -35,6 +35,19 @@ namespace WindowGrid
             card.Controls.Add(h);
             return h;
         }
+
+        /// <summary>Spaltenname im grauen Spaltenkopf einer Karte (Card.HeaderHeight), senkrecht mittig.</summary>
+        public static Label HeaderCell(Card card, string text, int x, int width, ContentAlignment align, float scale)
+        {
+            Label h = MakeLabel(text, 12.5f, false, true, scale);
+            h.Tag = "head";
+            h.AutoSize = false;
+            h.TextAlign = align;
+            int lh = (int)Math.Round(22 * scale);
+            h.Bounds = new Rectangle(x, (card.HeaderHeight - lh) / 2, width, lh);
+            card.Controls.Add(h);
+            return h;
+        }
     }
 
     /// <summary>
@@ -159,7 +172,14 @@ namespace WindowGrid
         }
     }
 
-    /// <summary>Seite "Schnellzonen": neun Zeilen mit Vorschau, Name und Bereich in Prozent (Karte 712 breit).</summary>
+    /// <summary>
+    /// Seite "Schnellzonen": neun Zeilen mit Vorschau, Name und Bereich in Prozent (Karte 712 breit). Ab 1.91 nach der
+    /// globalen Vorgabe „Listen in Karten“ (08.12.2026, ergänzt 10.12.2026): grauer Spaltenkopf 34 × Skalierung oben in
+    /// der Karte, je 4 × Skalierung Luft unter dem Kopf und unter der letzten Zeile, Zeilen 44 × Skalierung hoch mit feiner
+    /// Trennlinie oben (12 × Skalierung Einzug, nicht unter dem Kopf), Spaltentitel linksbündig genau über dem Beginn des
+    /// Inhalts (Namensfeld bzw. Wertfeld) aus denselben Positionen wie die Zeilen. Feste Reihenfolge (Ziffern 1–9),
+    /// deshalb kein Sortieren und kein Ziehen; feste Zeilenhöhe ohne Einstellung (Einstellungstabelle mit neun Zeilen).
+    /// </summary>
     internal sealed class ZonesEditor
     {
         private readonly float _sc;
@@ -168,7 +188,10 @@ namespace WindowGrid
         private readonly ZonePreview[] _previews = new ZonePreview[9];
 
         /// <summary>Höhe der Karte in logischen Einheiten.</summary>
-        public const int CardHeight = 470;
+        public const int CardHeight = HeadH + 4 + 9 * RowH + 4;
+
+        /// <summary>Höhe des Spaltenkopfs und der Zeilen (logisch).</summary>
+        private const int HeadH = 34, RowH = 44;
 
         public ZonesEditor(Card card, float scale)
         {
@@ -176,15 +199,18 @@ namespace WindowGrid
             int xNr = S(18), xPrev = S(44), xName = S(116), xVal = S(278);
             int stepW = S(98), stepGap = S(6);
             string[] heads = { Ui.Get(TextId.LeftPercent), Ui.Get(TextId.TopPercent), Ui.Get(TextId.RightPercent), Ui.Get(TextId.BottomPercent) };
-            Label hName = PageUi.MakeLabel(Ui.Get(TextId.Name), 12.5f, false, true, _sc);
-            hName.Location = new Point(xName, S(16));
-            card.Controls.Add(hName);
+            card.HeaderHeight = S(HeadH);
+            card.RowLineInset = S(12);
+            PageUi.HeaderCell(card, Ui.Get(TextId.Name), xName, S(150), ContentAlignment.MiddleLeft, _sc);
             for (int k = 0; k < 4; k++)
-                PageUi.Head(card, heads[k], xVal + k * (stepW + stepGap) + stepW / 2, S(12), stepW, _sc);
+                PageUi.HeaderCell(card, heads[k], xVal + k * (stepW + stepGap), stepW, ContentAlignment.MiddleLeft, _sc);
 
             for (int i = 0; i < 9; i++)
             {
-                int y = S(44) + i * S(46);
+                // Zeile i beginnt 4 × Skalierung unter dem Kopf; Inhalt senkrecht mittig in der Zeile (44 hoch)
+                int top = S(HeadH + 4 + i * RowH);
+                if (i > 0) card.RowLines.Add(top);
+                int y = top + S(RowH - 30) / 2 - S(4); // y + 4 = Oberkante der 30 hohen Felder
                 Label nr = PageUi.MakeLabel((i + 1).ToString(), 15f, true, false, _sc);
                 nr.Location = new Point(xNr, y + S(6));
                 card.Controls.Add(nr);
