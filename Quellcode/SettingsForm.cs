@@ -592,7 +592,7 @@ namespace WindowGrid
                 if (item.Checked) current = item;
                 menu.Items.Add(item);
             }
-            menu.Items.Add(new MenuSpacer((int)(3 * _sc))); // Menü ohne Kopf: 3 × Skalierung (Vorgabe vom 10.12.2026)
+            menu.Items.Add(new MenuSpacer((int)(4 * _sc))); // Menü ohne Kopf: 4 × Skalierung (Vorgabe vom 10.12.2026)
             _language.Focus();
             MenuHelper.ShowOnScreen(menu, _language, new Point(_language.Width, _language.Height + S(4)), ToolStripDropDownDirection.BelowLeft);
             if (current != null) current.Select();
@@ -629,7 +629,7 @@ namespace WindowGrid
             m.Items.Add(MoreItem(m, theme, Ui.Get(TextId.ImportSettingsMenu), MenuHelper.Download, ImportSettings));
             m.Items.Add(new ToolStripSeparator());
             m.Items.Add(MoreItem(m, theme, Ui.Get(TextId.Defaults), MenuHelper.Refresh, ResetDefaults));
-            m.Items.Add(new MenuSpacer((int)(3 * _sc))); // Menü ohne Kopf: 3 × Skalierung (Vorgabe vom 10.12.2026)
+            m.Items.Add(new MenuSpacer((int)(4 * _sc))); // Menü ohne Kopf: 4 × Skalierung (Vorgabe vom 10.12.2026)
 
             _moreMenu = m;
             _navMore.Selected = true; // ausgewählt, solange das Menü offen ist
