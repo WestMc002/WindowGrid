@@ -84,7 +84,7 @@ namespace WindowGrid
         public bool ShowSize = true;
         public bool ShowMargins = true;
         public bool Animate = true;
-        public bool AskElevated = true;           // ab 1.93: bei Fenstern mit Administratorrechten den Neustart anbieten
+        public bool AskElevated = true;           // ab 1.101: bei Fenstern mit Administratorrechten den Neustart anbieten
         public bool ResizeEnabled = true;
         public int ResizeKey = 0x20;   // Leertaste
         public bool MoveEnabled = true;
@@ -94,7 +94,7 @@ namespace WindowGrid
         public bool KeepOldTask = false;   // alte Aufgabe "WindowGrid" in der Aufgabenplanung behalten (nicht mehr fragen)
         public int SnapBarOriginal = -1;          // ursprünglicher Windows-Wert EnableSnapBar (-1 = nicht geändert)
         public QuickZone[] Zones = QuickZone.Defaults();
-        public List<ZoneLayout> Layouts = ZoneLayout.Defaults(); // ab 1.93: Layouts mit gemeinsamen Trennlinien
+        public List<ZoneLayout> Layouts = ZoneLayout.Defaults(); // ab 1.101: Layouts mit gemeinsamen Trennlinien
         public RectangleF LastSelection = RectangleF.Empty; // in % des Arbeitsbereichs
         public bool Paused = false;
         public bool FirstRun = true;
@@ -148,7 +148,7 @@ namespace WindowGrid
         }
 
         /// <summary>
-        /// Verknüpfte Schnellzonen auf die Maße ihrer Layout-Zone setzen (ab 1.93). Ungültige Verknüpfungen (Layout oder
+        /// Verknüpfte Schnellzonen auf die Maße ihrer Layout-Zone setzen (ab 1.101). Ungültige Verknüpfungen (Layout oder
         /// Zone gibt es nicht mehr) werden aufgehoben; die Schnellzone behält dann ihre bisherigen Werte.
         /// </summary>
         public Settings()
@@ -157,7 +157,7 @@ namespace WindowGrid
         }
 
         /// <summary>
-        /// Nicht verknüpfte Schnellzonen mit einer Layout-Zone verknüpfen, deren Maße genau übereinstimmen (ab 1.93):
+        /// Nicht verknüpfte Schnellzonen mit einer Layout-Zone verknüpfen, deren Maße genau übereinstimmen (ab 1.101):
         /// beim ersten Start, beim Umstieg von einer älteren Version und nach „Standardzonen“.
         /// </summary>
         public void LinkMatchingZones()
@@ -403,7 +403,7 @@ namespace WindowGrid
                         if (q != null) s.Zones[i] = q;
                     }
                 }
-                // ab 1.93: Layouts (höchstens 9) und Verknüpfungen der Schnellzonen; ältere Versionen ignorieren die Schlüssel.
+                // ab 1.101: Layouts (höchstens 9) und Verknüpfungen der Schnellzonen; ältere Versionen ignorieren die Schlüssel.
                 // Ohne „LayoutAnzahl“ stammt die Datei von einer älteren Version: dann die Standard-Layouts behalten und
                 // nur Schnellzonen mit genau passenden Maßen verknüpfen (eigene Werte bleiben unverändert).
                 foreach (QuickZone q in s.Zones) q.LinkLayout = q.LinkZone = -1;
@@ -500,7 +500,7 @@ namespace WindowGrid
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(t));
-                    File.WriteAllText(t, text, new UTF8Encoding(false));
+                    WriteAtomic(t, text);
                     _filePath = t;
                     return true;
                 }
@@ -513,7 +513,43 @@ namespace WindowGrid
         /// <summary>Einstellungen in eine andere Datei schreiben (Export).</summary>
         public void SaveTo(string path)
         {
-            File.WriteAllText(path, ToIni(), new UTF8Encoding(false));
+            WriteAtomic(path, ToIni());
+        }
+
+        /// <summary>
+        /// Datei sicher schreiben (Befund P3): erst vollständig in eine temporäre Datei im Zielordner, dann eine vorhandene
+        /// Datei per File.Replace atomar ersetzen bzw. die neue per File.Move einsetzen. Bricht das Schreiben ab oder geht
+        /// das Ersetzen nicht, bleibt die bisherige Datei unverändert und die Ausnahme geht an den Aufrufer; die temporäre
+        /// Datei wird in jedem Fall entfernt.
+        /// </summary>
+        private static void WriteAtomic(string path, string text)
+        {
+            string full = Path.GetFullPath(path);
+            string dir = Path.GetDirectoryName(full);
+            string temp = Path.Combine(dir, Path.GetFileName(full) + "." + Guid.NewGuid().ToString("N") + ".tmp");
+            byte[] data = new UTF8Encoding(false).GetBytes(text);
+            try
+            {
+                using (FileStream fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    fs.Write(data, 0, data.Length);
+                    fs.Flush(true);
+                }
+                if (File.Exists(full))
+                {
+                    // Ohne Ausweichweg: kann das Dateisystem nicht atomar ersetzen (z. B. manche Netzlaufwerke), schlägt das
+                    // Speichern fehl und die bestehende Datei bleibt erhalten (Speichern bzw. Export meldet den Fehler).
+                    File.Replace(temp, full, null, true);
+                }
+                else
+                {
+                    File.Move(temp, full);
+                }
+            }
+            finally
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            }
         }
 
         /// <summary>Inhalt der WindowGrid.ini.</summary>
@@ -735,7 +771,7 @@ namespace WindowGrid
         }
     }
     /// <summary>
-    /// Layout (ab 1.93, Idee von Vaso73): Aufteilung des Bildschirms in Spalten, jede Spalte optional waagrecht geteilt.
+    /// Layout (ab 1.101, Idee von Vaso73): Aufteilung des Bildschirms in Spalten, jede Spalte optional waagrecht geteilt.
     /// Benachbarte Zonen teilen sich ihre Trennlinie; verschiebt man sie, ändern sich beide Zonen zusammen. Zonen werden
     /// spaltenweise von links oben gezählt. Alle Werte in ganzen Prozent des Arbeitsbereichs.
     /// </summary>

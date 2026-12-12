@@ -13,7 +13,7 @@ using System.Windows.Forms;
 namespace WindowGrid
 {
     /// <summary>
-    /// Seite „Layouts“ der Einstellungen (ab 1.93, Idee von Vaso73): Zonen mit gemeinsamen Trennlinien, Schnellzonen damit
+    /// Seite „Layouts“ der Einstellungen (ab 1.101, Idee von Vaso73): Zonen mit gemeinsamen Trennlinien, Schnellzonen damit
     /// verknüpfen. Arbeitet direkt auf den bearbeiteten Einstellungen; gespeichert wird wie überall mit „Speichern“.
     /// </summary>
     internal sealed class LayoutsEditor

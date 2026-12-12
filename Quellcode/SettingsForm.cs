@@ -249,7 +249,7 @@ namespace WindowGrid
             Label zoneKeysLabel = AddRow(input, Ui.Get(TextId.ZoneShortcuts), Ui.Get(TextId.ZoneShortcutsInfo), _zoneKeys, i0 + 3 * rh);
             _tips.SetToolTip(zoneKeysLabel,
                 Ui.Get(TextId.ZoneShortcutsHint));
-            // ab 1.93: Rückfrage „mit Administratorrechten neu starten“ abschaltbar (kommt nur noch beim Aufruf des Rasters)
+            // ab 1.101: Rückfrage „mit Administratorrechten neu starten“ abschaltbar (kommt nur noch beim Aufruf des Rasters)
             _askElevated = MakeToggle();
             AddRow(input, Ui.Get(TextId.AskElevated), Ui.Get(TextId.AskElevatedInfo), _askElevated, i0 + 4 * rh);
             _keyHint = MakeLabel(KeyHintText, 12.5f, false, true);
@@ -278,7 +278,7 @@ namespace WindowGrid
                 _zones.Load(_edit.Zones, _edit.Layouts);
             };
 
-            // ================= Seite 3: Layouts (ab 1.93, Idee von Vaso73), in der Navigation vor den Schnellzonen =================
+            // ================= Seite 3: Layouts (ab 1.101, Idee von Vaso73), in der Navigation vor den Schnellzonen =================
             _layoutsEd = new LayoutsEditor(_pages[2], _edit, _sc, _tips, cardX, cardW);
 
             // ================= Seite 5: Darstellung =================

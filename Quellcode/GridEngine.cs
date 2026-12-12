@@ -343,7 +343,7 @@ namespace WindowGrid
                 }
                 if (_settings.Paused || IsExcluded(root)) return;
                 _dragHwnd = root;
-                // Fenster mit Adminrechten: ab 1.93 erst fragen, wenn beim Ziehen das Raster aufgerufen wird (Trigger),
+                // Fenster mit Adminrechten: ab 1.101 erst fragen, wenn beim Ziehen das Raster aufgerufen wird (Trigger),
                 // nicht mehr bei jedem Verschieben; ganz abschaltbar über AskElevated
                 _dragElevatedName = null;
                 _elevatedAsked = false;
@@ -898,7 +898,7 @@ namespace WindowGrid
             if (r <= l || b <= t) return;
             QuickZone z = _settings.Zones[n - 1];
             z.Left = l; z.Top = t; z.Right = r; z.Bottom = b;
-            z.LinkLayout = z.LinkZone = -1; // eigene Auswahl ersetzt eine Verknüpfung mit einem Layout (ab 1.93)
+            z.LinkLayout = z.LinkZone = -1; // eigene Auswahl ersetzt eine Verknüpfung mit einem Layout (ab 1.101)
             z.Name = Ui.Get(TextId.CustomZone, n);
             try { _settings.Save(); } catch { }
             Flash(Ui.Get(TextId.QuickZoneSaved, n));

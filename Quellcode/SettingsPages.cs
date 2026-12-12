@@ -207,7 +207,7 @@ namespace WindowGrid
         private readonly bool[] _linked = new bool[9];
         private bool _loading;
 
-        /// <summary>Tooltips für verknüpfte Zeilen (ab 1.93); null = keine.</summary>
+        /// <summary>Tooltips für verknüpfte Zeilen (ab 1.101); null = keine.</summary>
         public ToolTip Tips;
 
         /// <summary>Höhe der Karte in logischen Einheiten.</summary>
@@ -260,7 +260,7 @@ namespace WindowGrid
                     int row = i;
                     st.ValueChanged += delegate
                     {
-                        // ab 1.93: Werte einer verknüpften Zone hier ändern hebt die Verknüpfung auf (eigene Werte)
+                        // ab 1.101: Werte einer verknüpften Zone hier ändern hebt die Verknüpfung auf (eigene Werte)
                         if (!_loading && _linked[row]) SetLinked(row, false, null);
                         UpdatePreview(row);
                     };
@@ -273,7 +273,7 @@ namespace WindowGrid
         private int S(float v) { return (int)Math.Round(v * _sc); }
 
         /// <summary>
-        /// Zonen anzeigen. Mit einem Layout verknüpfte Zonen (ab 1.93) zeigen dessen Werte und ein Ketten-Symbol in der
+        /// Zonen anzeigen. Mit einem Layout verknüpfte Zonen (ab 1.101) zeigen dessen Werte und ein Ketten-Symbol in der
         /// Vorschau; ändert man ihre Werte hier, wird die Verknüpfung aufgehoben (Tooltip sagt das).
         /// </summary>
         public void Load(QuickZone[] zones, List<ZoneLayout> layouts)

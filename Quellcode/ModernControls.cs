@@ -231,7 +231,7 @@ namespace WindowGrid
     }
 
     /// <summary>
-    /// Zahleneingabe mit − und + (Mausrad und Pfeiltasten funktionieren auch). Ab 1.93 lassen sich die Ziffern auch direkt
+    /// Zahleneingabe mit − und + (Mausrad und Pfeiltasten funktionieren auch). Ab 1.101 lassen sich die Ziffern auch direkt
     /// tippen: Enter, Tab oder ein Klick woanders übernimmt (auf Minimum/Maximum begrenzt), Esc verwirft die Eingabe.
     /// </summary>
     internal sealed class Stepper : ModernControl
