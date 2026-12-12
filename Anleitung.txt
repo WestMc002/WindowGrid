@@ -55,6 +55,28 @@ Bearbeiten: Einstellungen -> Seite "Schnellzonen" (Name und Bereich in Prozent
 des Bildschirms, mit kleiner Vorschau). Die Zonen gelten auf
 jedem Monitor und unabhängig von der Rasterfeinheit.
 
+Layouts (Idee von Vaso73)
+-------------------------
+Einstellungen -> Seite "Layouts": Ein Layout teilt den Bildschirm in
+Spalten (jede Spalte optional in Zeilen). Benachbarte Zonen teilen sich die
+Trennlinie – wird sie in der Vorschau gezogen, ändern sich beide Zonen gemeinsam
+(in 1-%-Schritten, jede Zone mindestens 5 %). Zone anklicken zum Auswählen;
+"Spalte teilen", "Zeile teilen" und "Zone entfernen" ändern die Aufteilung.
+Bis zu 9 Layouts mit je bis zu 6 Spalten und 6 Zeilen je Spalte.
+Vorbelegt sind "Hälften" (Schnellzonen 1 und 2) und "Drittel" (3, 4 und 5).
+Unter "Schnellzone" wird die gewählte Zone mit einer Schnellzone 1–9 verknüpft:
+Ziffer bzw. Strg+Win+Alt+Ziffer verwendet dann immer die aktuellen Maße der Zone.
+Auf der Seite Schnellzonen zeigt ein Ketten-Symbol verknüpfte Zonen; dort die
+Werte ändern hebt die Verknüpfung auf.
+Umschalt+Ziffer oder das Löschen des Layouts hebt die Verknüpfung auf; die
+Schnellzone behält dann ihre letzten Werte. Gilt wie alles erst nach "Speichern".
+Rechts neben der Vorschau zeigt eine Übersicht alle Schnellzonen und woher ihre
+Werte kommen; Klick auf eine verknüpfte zeigt ihre Zone. Innerhalb eines Layouts
+liegen die Zonen lückenlos nebeneinander – überlappende Schnellzonen entstehen
+über mehrere Layouts (z. B. 1 = linke Hälfte, 3 = mittleres Drittel).
+Beim Umstieg von einer älteren Version werden Schnellzonen, deren Werte genau zu
+einer Zone von "Hälften" oder "Drittel" passen, automatisch verknüpft.
+
 Schnellzonen ohne Maus
 ----------------------
 Strg+Win+Alt+1 bis 9 setzt das gerade aktive Fenster direkt auf die Schnellzone –
@@ -187,20 +209,23 @@ Tray-Symbol (unten rechts neben der Uhr)
 
 Einstellungen
 -------------
-Links die Navigation mit den Seiten Raster, Bedienung, Schnellzonen, Darstellung,
-Ausnahmen und Allgemein. Jede Einstellung steht in einer eigenen Zeile mit kurzer
+Links die Navigation mit den Seiten Raster, Bedienung, Layouts, Schnellzonen,
+Darstellung, Ausnahmen und Allgemein. Jede Einstellung steht in einer eigenen Zeile mit kurzer
 Erklärung darunter. Oben links klappt der Knopf mit den drei Strichen die Navigation ein oder
 aus, die Stecknadel pinnt sie an. Nicht angepinnt klappt sie auch aus, wenn die
 Maus kurz auf ihr verweilt. Unten in der Navigation: "Extras" (Info, Anleitung,
 Fehlerprotokoll, Export/Import, Standardwerte) und "Beenden" (beendet WindowGrid ganz).
 Änderungen auf allen Seiten gelten erst nach "Speichern" unten rechts – beim Wechsel
 der Seite geht nichts verloren.
+Zahlenfelder: mit − und +, Mausrad oder Pfeiltasten ändern – oder die Zahl direkt
+tippen. Enter, Tab oder ein Klick daneben übernimmt, Esc verwirft.
 
 - Spalten / Zeilen  : Feinheit des Rasters (1 bis 100)
 - Abstand           : Lücke zwischen den Fenstern und zum Bildschirmrand (px)
 - Bedienung         : Tasten für "Größe anpassen", "Verschieben" und "Zentrieren" frei zuweisen,
                       Schnellzonen 1–9 bearbeiten
-                      (Tastenfeld anklicken, gewünschte Taste drücken) und ein-/ausschalten
+                      (Tastenfeld anklicken, gewünschte Taste drücken) und ein-/ausschalten;
+                      "Neustart mit Administratorrechten anbieten" (siehe Hinweise)
 - Abdunkelung       : wie stark der Bildschirm hinter dem Raster abgedunkelt wird
 - Farbe             : Windows-Akzentfarbe oder eigene Farbe
 - Freie Felder      : Maßlinien zum Bildschirmrand ein-/ausblenden
@@ -274,9 +299,11 @@ Erstellen.log            Compiler-Meldungen des letzten Builds
 Hinweise
 --------
 - Fenster von Programmen, die als Administrator laufen (z. B. Task-Manager), kann
-  WindowGrid nur anordnen, wenn es selbst mit Administratorrechten läuft. Zieht man
-  ein solches Fenster, fragt WindowGrid, ob es mit Administratorrechten neu starten
-  soll (bei jedem Ziehen eines solchen Fensters). Jederzeit geht es auch über
+  WindowGrid nur anordnen, wenn es selbst mit Administratorrechten läuft. Ruft man
+  beim Ziehen eines solchen Fensters das Raster auf (Taste oder rechte Maustaste),
+  fragt WindowGrid, ob es mit Administratorrechten neu starten soll; einfaches
+  Verschieben bleibt ohne Rückfrage. Die Rückfrage lässt sich unter Bedienung ›
+  "Neustart mit Administratorrechten anbieten" abschalten. Jederzeit geht es auch über
   das Tray-Menü "Mit Administratorrechten neu starten". Die Rechte gelten nur bis
   zum nächsten Beenden; beim nächsten Windows-Start läuft WindowGrid wieder normal.
 - Die alte Version bitte beenden und deren Autostart (Aufgabenplanung,

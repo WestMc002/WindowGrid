@@ -84,6 +84,7 @@ namespace WindowGrid
         public bool ShowSize = true;
         public bool ShowMargins = true;
         public bool Animate = true;
+        public bool AskElevated = true;           // ab 1.93: bei Fenstern mit Administratorrechten den Neustart anbieten
         public bool ResizeEnabled = true;
         public int ResizeKey = 0x20;   // Leertaste
         public bool MoveEnabled = true;
@@ -93,6 +94,7 @@ namespace WindowGrid
         public bool KeepOldTask = false;   // alte Aufgabe "WindowGrid" in der Aufgabenplanung behalten (nicht mehr fragen)
         public int SnapBarOriginal = -1;          // ursprünglicher Windows-Wert EnableSnapBar (-1 = nicht geändert)
         public QuickZone[] Zones = QuickZone.Defaults();
+        public List<ZoneLayout> Layouts = ZoneLayout.Defaults(); // ab 1.93: Layouts mit gemeinsamen Trennlinien
         public RectangleF LastSelection = RectangleF.Empty; // in % des Arbeitsbereichs
         public bool Paused = false;
         public bool FirstRun = true;
@@ -124,6 +126,7 @@ namespace WindowGrid
             Columns = o.Columns; Rows = o.Rows; Gap = o.Gap; Dim = o.Dim;
             UseSystemAccent = o.UseSystemAccent; CustomColor = o.CustomColor;
             ShowSize = o.ShowSize; ShowMargins = o.ShowMargins; Animate = o.Animate;
+            AskElevated = o.AskElevated;
             ResizeEnabled = o.ResizeEnabled; ResizeKey = o.ResizeKey;
             MoveEnabled = o.MoveEnabled; MoveKey = o.MoveKey;
             CenterEnabled = o.CenterEnabled; CenterKey = o.CenterKey;
@@ -131,6 +134,8 @@ namespace WindowGrid
             SnapBarOriginal = o.SnapBarOriginal;
             Zones = new QuickZone[o.Zones.Length];
             for (int i = 0; i < o.Zones.Length; i++) Zones[i] = o.Zones[i].Clone();
+            Layouts = new List<ZoneLayout>();
+            foreach (ZoneLayout l in o.Layouts) Layouts.Add(l.Clone());
             LastSelection = o.LastSelection;
             Paused = o.Paused; FirstRun = o.FirstRun;
             UpdateCheck = o.UpdateCheck; LastUpdateCheck = o.LastUpdateCheck; AutoInstall = o.AutoInstall;
@@ -140,6 +145,51 @@ namespace WindowGrid
             Excluded = o.Excluded ?? "";
             Monitors = new List<MonitorGrid>();
             foreach (MonitorGrid m in o.Monitors) Monitors.Add(m.Clone());
+        }
+
+        /// <summary>
+        /// Verknüpfte Schnellzonen auf die Maße ihrer Layout-Zone setzen (ab 1.93). Ungültige Verknüpfungen (Layout oder
+        /// Zone gibt es nicht mehr) werden aufgehoben; die Schnellzone behält dann ihre bisherigen Werte.
+        /// </summary>
+        public Settings()
+        {
+            LinkMatchingZones(); // Standard: Hälften und Drittel mit den passenden Standardzonen verknüpft
+        }
+
+        /// <summary>
+        /// Nicht verknüpfte Schnellzonen mit einer Layout-Zone verknüpfen, deren Maße genau übereinstimmen (ab 1.93):
+        /// beim ersten Start, beim Umstieg von einer älteren Version und nach „Standardzonen“.
+        /// </summary>
+        public void LinkMatchingZones()
+        {
+            foreach (QuickZone q in Zones)
+            {
+                if (q.LinkLayout >= 0) continue;
+                for (int li = 0; li < Layouts.Count && q.LinkLayout < 0; li++)
+                    for (int zi = 0; zi < Layouts[li].ZoneCount; zi++)
+                    {
+                        int l, t, r, b;
+                        Layouts[li].ZoneBounds(zi, out l, out t, out r, out b);
+                        if (l == q.Left && t == q.Top && r == q.Right && b == q.Bottom) { q.LinkLayout = li; q.LinkZone = zi; break; }
+                    }
+            }
+        }
+
+        public void ApplyLayoutLinks()
+        {
+            foreach (QuickZone z in Zones)
+            {
+                if (z.LinkLayout < 0) { z.LinkZone = -1; continue; }
+                if (z.LinkLayout >= Layouts.Count || z.LinkZone < 0 || z.LinkZone >= Layouts[z.LinkLayout].ZoneCount)
+                {
+                    z.LinkLayout = -1;
+                    z.LinkZone = -1;
+                    continue;
+                }
+                int l, t, r, b;
+                Layouts[z.LinkLayout].ZoneBounds(z.LinkZone, out l, out t, out r, out b);
+                z.Left = l; z.Top = t; z.Right = r; z.Bottom = b;
+            }
         }
 
         // ------------------------------------------------------------------ Ausnahmen und Raster je Monitor
@@ -334,6 +384,7 @@ namespace WindowGrid
                 s.ShowSize = GetBool(values, "GroesseAnzeigen", s.ShowSize);
                 s.ShowMargins = GetBool(values, "AbstaendeAnzeigen", s.ShowMargins);
                 s.Animate = GetBool(values, "Animation", s.Animate);
+                s.AskElevated = GetBool(values, "AdminRueckfrage", s.AskElevated);
                 // ältere Einträge (Leertaste/Strg) werden noch gelesen
                 s.ResizeEnabled = GetBool(values, "GroesseAktiv", GetBool(values, "Leertaste", s.ResizeEnabled));
                 s.ResizeKey = GetInt(values, "TasteGroesse", s.ResizeKey, 7, 254);
@@ -352,6 +403,33 @@ namespace WindowGrid
                         if (q != null) s.Zones[i] = q;
                     }
                 }
+                // ab 1.93: Layouts (höchstens 9) und Verknüpfungen der Schnellzonen; ältere Versionen ignorieren die Schlüssel.
+                // Ohne „LayoutAnzahl“ stammt die Datei von einer älteren Version: dann die Standard-Layouts behalten und
+                // nur Schnellzonen mit genau passenden Maßen verknüpfen (eigene Werte bleiben unverändert).
+                foreach (QuickZone q in s.Zones) q.LinkLayout = q.LinkZone = -1;
+                if (!values.ContainsKey("LayoutAnzahl")) s.LinkMatchingZones();
+                else s.Layouts.Clear();
+                for (int i = 1; i <= ZoneLayout.MaxLayouts && values.ContainsKey("LayoutAnzahl"); i++)
+                {
+                    string lv;
+                    if (!values.TryGetValue("Layout" + i, out lv)) continue;
+                    ZoneLayout l = ZoneLayout.Parse(lv);
+                    if (l != null) s.Layouts.Add(l);
+                }
+                for (int i = 0; i < s.Zones.Length && values.ContainsKey("LayoutAnzahl"); i++)
+                {
+                    string lk;
+                    if (!values.TryGetValue("Zone" + (i + 1) + "Layout", out lk)) continue;
+                    string[] p = lk.Split(':');
+                    int li, zi;
+                    if (p.Length == 2 && int.TryParse(p[0], NumberStyles.None, CultureInfo.InvariantCulture, out li) &&
+                        int.TryParse(p[1], NumberStyles.None, CultureInfo.InvariantCulture, out zi))
+                    {
+                        s.Zones[i].LinkLayout = li - 1;
+                        s.Zones[i].LinkZone = zi - 1;
+                    }
+                }
+                s.ApplyLayoutLinks();
                 string last;
                 if (values.TryGetValue("LetzteAuswahl", out last)) s.LastSelection = ParseRect(last);
                 s.Paused = GetBool(values, "Pausiert", s.Paused);
@@ -462,6 +540,7 @@ namespace WindowGrid
             sb.AppendLine("GroesseAnzeigen=" + B(ShowSize));
             sb.AppendLine("AbstaendeAnzeigen=" + B(ShowMargins));
             sb.AppendLine("Animation=" + B(Animate));
+            sb.AppendLine("AdminRueckfrage=" + B(AskElevated));
             sb.AppendLine("[Allgemein]");
             sb.AppendLine("; Sprache der Oberfläche: Auto (nach Windows), DE, EN oder SK");
             sb.AppendLine("Sprache=" + Language);
@@ -476,6 +555,13 @@ namespace WindowGrid
             sb.AppendLine("[Schnellzonen]");
             sb.AppendLine("; Name|Links|Oben|Rechts|Unten in Prozent des Arbeitsbereichs");
             for (int i = 0; i < Zones.Length; i++) sb.AppendLine("Zone" + (i + 1) + "=" + Zones[i].ToIni());
+            sb.AppendLine("; Layouts: Name|Spaltengrenzen|Zeilengrenzen je Spalte (mit ; getrennt), alles in Prozent");
+            sb.AppendLine("LayoutAnzahl=" + Math.Min(Layouts.Count, ZoneLayout.MaxLayouts));
+            for (int i = 0; i < Layouts.Count && i < ZoneLayout.MaxLayouts; i++) sb.AppendLine("Layout" + (i + 1) + "=" + Layouts[i].ToIni());
+            sb.AppendLine("; Verknüpfte Schnellzonen: ZoneNLayout=Layout:Zone (Werte kommen dann aus dem Layout)");
+            for (int i = 0; i < Zones.Length; i++)
+                if (Zones[i].LinkLayout >= 0)
+                    sb.AppendLine("Zone" + (i + 1) + "Layout=" + (Zones[i].LinkLayout + 1) + ":" + (Zones[i].LinkZone + 1));
             sb.AppendLine("LetzteAuswahl=" + RectToIni(LastSelection));
             sb.AppendLine("ErsterStart=" + B(FirstRun));
             sb.AppendLine("NavigationAngepinnt=" + B(NavPinned));
@@ -580,7 +666,18 @@ namespace WindowGrid
             Name = name; Left = l; Top = t; Right = r; Bottom = b;
         }
 
-        public QuickZone Clone() { return new QuickZone(Name, Left, Top, Right, Bottom); }
+        /// <summary>Verknüpfung mit einer Layout-Zone (0-basiert, -1 = keine); die Werte kommen dann aus dem Layout.</summary>
+        public int LinkLayout = -1, LinkZone = -1;
+
+        public bool IsLinked { get { return LinkLayout >= 0; } }
+
+        public QuickZone Clone()
+        {
+            QuickZone c = new QuickZone(Name, Left, Top, Right, Bottom);
+            c.LinkLayout = LinkLayout;
+            c.LinkZone = LinkZone;
+            return c;
+        }
 
         public RectangleF Frac
         {
@@ -635,6 +732,172 @@ namespace WindowGrid
             l = Math.Max(0, Math.Min(100, l)); t = Math.Max(0, Math.Min(100, t));
             r = Math.Max(0, Math.Min(100, r)); b = Math.Max(0, Math.Min(100, b));
             return new QuickZone(p[0].Trim(), l, t, r, b);
+        }
+    }
+    /// <summary>
+    /// Layout (ab 1.93, Idee von Vaso73): Aufteilung des Bildschirms in Spalten, jede Spalte optional waagrecht geteilt.
+    /// Benachbarte Zonen teilen sich ihre Trennlinie; verschiebt man sie, ändern sich beide Zonen zusammen. Zonen werden
+    /// spaltenweise von links oben gezählt. Alle Werte in ganzen Prozent des Arbeitsbereichs.
+    /// </summary>
+    internal sealed class ZoneLayout
+    {
+        public const int MaxLayouts = 9, MaxColumns = 6, MaxRows = 6, MinSize = 5;
+
+        public string Name;
+        /// <summary>Spaltengrenzen von links nach rechts, beginnt mit 0 und endet mit 100.</summary>
+        public List<int> Cols = new List<int>();
+        /// <summary>Zeilengrenzen je Spalte von oben nach unten, je mit 0 beginnend und mit 100 endend.</summary>
+        public List<List<int>> Rows = new List<List<int>>();
+
+        /// <summary>Neues Layout aus Spaltengrenzen, jede Spalte ungeteilt.</summary>
+        public static ZoneLayout Create(string name, params int[] cols)
+        {
+            ZoneLayout l = new ZoneLayout();
+            l.Name = name;
+            l.Cols.AddRange(cols.Length >= 2 ? cols : new[] { 0, 50, 100 });
+            for (int c = 0; c < l.Cols.Count - 1; c++) l.Rows.Add(new List<int> { 0, 100 });
+            return l;
+        }
+
+        /// <summary>Standard-Layouts „Hälften“ und „Drittel“ (passend zu den Standardzonen 1–5).</summary>
+        public static List<ZoneLayout> Defaults()
+        {
+            return new List<ZoneLayout>
+            {
+                Create(Ui.German(TextId.LayoutHalves), 0, 50, 100),
+                Create(Ui.German(TextId.LayoutThirds), 0, 33, 67, 100)
+            };
+        }
+
+        /// <summary>Anzeigename: die Standardnamen erscheinen in der eingestellten Sprache.</summary>
+        public string DisplayName
+        {
+            get
+            {
+                if (Name == Ui.German(TextId.LayoutHalves)) return Ui.Get(TextId.LayoutHalves);
+                if (Name == Ui.German(TextId.LayoutThirds)) return Ui.Get(TextId.LayoutThirds);
+                return Name;
+            }
+        }
+
+        public ZoneLayout Clone()
+        {
+            ZoneLayout c = new ZoneLayout();
+            c.Name = Name;
+            c.Cols.AddRange(Cols);
+            foreach (List<int> r in Rows) c.Rows.Add(new List<int>(r));
+            return c;
+        }
+
+        public int ColumnCount { get { return Cols.Count - 1; } }
+
+        public int ZoneCount
+        {
+            get
+            {
+                int n = 0;
+                foreach (List<int> r in Rows) n += r.Count - 1;
+                return n;
+            }
+        }
+
+        /// <summary>Spalte und Zeile der Zone mit dieser Nummer (0-basiert); false, wenn es sie nicht gibt.</summary>
+        public bool Locate(int zone, out int col, out int row)
+        {
+            col = row = -1;
+            if (zone < 0) return false;
+            int n = zone;
+            for (int c = 0; c < Rows.Count; c++)
+            {
+                int count = Rows[c].Count - 1;
+                if (n < count) { col = c; row = n; return true; }
+                n -= count;
+            }
+            return false;
+        }
+
+        public int IndexOf(int col, int row)
+        {
+            int n = 0;
+            for (int c = 0; c < col; c++) n += Rows[c].Count - 1;
+            return n + row;
+        }
+
+        public void ZoneBounds(int zone, out int left, out int top, out int right, out int bottom)
+        {
+            int c, r;
+            if (!Locate(zone, out c, out r)) { left = top = 0; right = bottom = 100; return; }
+            left = Cols[c]; right = Cols[c + 1];
+            top = Rows[c][r]; bottom = Rows[c][r + 1];
+        }
+
+        /// <summary>Zone, die den Punkt (in Prozent) enthält; -1, wenn keine.</summary>
+        public int ZoneAt(float x, float y)
+        {
+            for (int c = 0; c < ColumnCount; c++)
+            {
+                if (x < Cols[c] || x > Cols[c + 1]) continue;
+                for (int r = 0; r < Rows[c].Count - 1; r++)
+                    if (y >= Rows[c][r] && y <= Rows[c][r + 1]) return IndexOf(c, r);
+            }
+            return -1;
+        }
+
+        public string ToIni()
+        {
+            StringBuilder sb = new StringBuilder();
+            sb.Append((Name ?? "").Replace("|", "/")).Append('|');
+            sb.Append(Join(Cols)).Append('|');
+            for (int c = 0; c < Rows.Count; c++)
+            {
+                if (c > 0) sb.Append(';');
+                sb.Append(Join(Rows[c]));
+            }
+            return sb.ToString();
+        }
+
+        private static string Join(List<int> list)
+        {
+            string[] parts = new string[list.Count];
+            for (int i = 0; i < list.Count; i++) parts[i] = list[i].ToString(CultureInfo.InvariantCulture);
+            return string.Join(",", parts);
+        }
+
+        /// <summary>Einlesen mit Prüfung (Grenzen aufsteigend, mindestens MinSize Abstand, höchstens 6×6); null bei Fehler.</summary>
+        public static ZoneLayout Parse(string s)
+        {
+            if (s == null || s.Length > 2000) return null;
+            string[] p = s.Split('|');
+            if (p.Length != 3) return null;
+            ZoneLayout l = new ZoneLayout();
+            l.Name = p[0].Trim();
+            if (l.Name.Length > 40) l.Name = l.Name.Substring(0, 40);
+            if (!ParseBounds(p[1], MaxColumns, l.Cols)) return null;
+            string[] rows = p[2].Split(';');
+            if (rows.Length != l.ColumnCount) return null;
+            foreach (string r in rows)
+            {
+                List<int> list = new List<int>();
+                if (!ParseBounds(r, MaxRows, list)) return null;
+                l.Rows.Add(list);
+            }
+            return l;
+        }
+
+        private static bool ParseBounds(string text, int maxParts, List<int> into)
+        {
+            string[] parts = text.Split(',');
+            if (parts.Length < 2 || parts.Length > maxParts + 1) return false;
+            int last = -1;
+            foreach (string part in parts)
+            {
+                int v;
+                if (!int.TryParse(part.Trim(), NumberStyles.None, CultureInfo.InvariantCulture, out v) || v > 100) return false;
+                if (last >= 0 && v - last < MinSize) return false;
+                into.Add(v);
+                last = v;
+            }
+            return into[0] == 0 && into[into.Count - 1] == 100;
         }
     }
 }

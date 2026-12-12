@@ -55,6 +55,28 @@ Editing: Settings -> page "Quick zones" (name and area in percent of the
 screen, with a small preview). The zones apply on every monitor and
 regardless of the grid size.
 
+Layouts (idea by Vaso73)
+------------------------
+Settings -> page "Layouts": a layout divides the screen into
+columns (each column optionally into rows). Neighboring zones share their
+divider – dragging it in the preview changes both zones together
+(in 1 % steps, each zone at least 5 %). Click a zone to select it;
+"Split column", "Split row" and "Remove zone" change the layout.
+Up to 9 layouts with up to 6 columns and 6 rows per column.
+Preset: "Halves" (quick zones 1 and 2) and "Thirds" (3, 4 and 5).
+Under "Quick zone" the selected zone is linked to a quick zone 1–9: the digit or
+Ctrl+Win+Alt+digit then always uses the current size of the zone.
+On the Quick zones page, a chain icon marks linked zones; changing their values
+there removes the link.
+Shift+digit or deleting the layout removes the link; the quick zone then keeps
+its last values. Like everything else, it takes effect after "Save".
+To the right of the preview, an overview lists all quick zones and where their
+values come from; clicking a linked one shows its zone. Within a layout the zones
+sit side by side without gaps – overlapping quick zones come from several layouts
+(e.g. 1 = left half, 3 = middle third).
+When upgrading from an older version, quick zones whose values exactly match a zone
+of "Halves" or "Thirds" are linked automatically.
+
 Quick zones without the mouse
 -----------------------------
 Ctrl+Win+Alt+1 to 9 moves the active window directly to the quick zone –
@@ -188,20 +210,23 @@ Tray icon (bottom right next to the clock)
 
 Settings
 --------
-On the left, the navigation with the pages Grid, Controls, Quick zones, Appearance,
-Exceptions and General. Every setting is a row of its own with a short explanation
+On the left, the navigation with the pages Grid, Controls, Layouts, Quick zones,
+Appearance, Exceptions and General. Every setting is a row of its own with a short explanation
 below it. The button with the three lines at the top left collapses or expands
 the navigation, the pin pins it. When not pinned, it also expands when the mouse
 rests on it briefly. At the bottom of the navigation: "Tools" (About, manual,
 error log, export/import, defaults) and "Exit" (exits WindowGrid completely).
 Changes on all pages only take effect after "Save" at the bottom right – nothing
 is lost when switching pages.
+Number fields: change them with − and +, the mouse wheel or the arrow keys – or type
+the number directly. Enter, Tab or a click elsewhere applies it, Esc discards it.
 
 - Columns / Rows    : grid size (1 to 100)
 - Gap               : space between the windows and to the screen edge (px)
 - Controls          : freely assign the keys for "Resize", "Move" and "Center",
                       edit quick zones 1–9
-                      (click the key field, press the desired key) and turn them on/off
+                      (click the key field, press the desired key) and turn them on/off;
+                      "Offer restart as administrator" (see Notes)
 - Dimming           : how much the screen behind the grid is darkened
 - Color             : Windows accent color or a custom color
 - Free cells        : show/hide the measuring lines to the screen edge
@@ -274,9 +299,11 @@ Erstellen.log            compiler messages of the last build
 Notes
 -----
 - Windows of programs running as administrator (e.g. Task Manager) can only be
-  arranged by WindowGrid if it runs with administrator rights itself. When you
-  drag such a window, WindowGrid asks whether to restart with administrator
-  rights (every time you drag such a window). You can also do this at any time
+  arranged by WindowGrid if it runs with administrator rights itself. If you call
+  up the grid while dragging such a window (key or right mouse button), WindowGrid
+  asks whether to restart with administrator rights; simply moving the window
+  does not ask. The question can be turned off under Controls › "Offer restart
+  as administrator". You can also do this at any time
   with "Restart as administrator" in the tray menu. The rights only last until
   WindowGrid exits; the next time Windows starts, WindowGrid runs normally again.
 - Please exit the old version and remove its autostart (Task Scheduler,

@@ -40,6 +40,8 @@ namespace WindowGrid
         /// <summary>Gerade wird ein Fenster gezogen (dann kein automatisches Update).</summary>
         public bool Dragging { get { return _dragging; } }
         private IntPtr _dragHwnd = IntPtr.Zero;
+        private string _dragElevatedName;   // gezogenes Fenster gehört einem Programm mit Adminrechten (null = nein)
+        private bool _elevatedAsked;        // Rückfrage für dieses Ziehen schon ausgelöst
         private Mode _mode = Mode.None;
         private GridGeometry _geo;
         private int _anchorC, _anchorR;
@@ -341,10 +343,14 @@ namespace WindowGrid
                 }
                 if (_settings.Paused || IsExcluded(root)) return;
                 _dragHwnd = root;
-                if (ElevatedWindowDragged != null && !Demo.Active && !Autostart.IsElevated)
+                // Fenster mit Adminrechten: ab 1.93 erst fragen, wenn beim Ziehen das Raster aufgerufen wird (Trigger),
+                // nicht mehr bei jedem Verschieben; ganz abschaltbar über AskElevated
+                _dragElevatedName = null;
+                _elevatedAsked = false;
+                if (ElevatedWindowDragged != null && _settings.AskElevated && !Demo.Active && !Autostart.IsElevated)
                 {
                     string name;
-                    try { if (IsElevatedWindow(_dragHwnd, out name)) ElevatedWindowDragged(name); }
+                    try { if (IsElevatedWindow(_dragHwnd, out name)) _dragElevatedName = name ?? ""; }
                     catch { }
                 }
                 _dragging = true;
@@ -702,6 +708,18 @@ namespace WindowGrid
         {
             if (!_dragging) return;
 
+            // Fenster mit Adminrechten lassen sich ohne Adminrechte nicht anordnen: statt des Rasters einmal je Ziehen
+            // den Neustart mit Administratorrechten anbieten (die Rückfrage kommt nach dem Loslassen)
+            if (_dragElevatedName != null)
+            {
+                if (!_elevatedAsked && _settings.AskElevated)
+                {
+                    _elevatedAsked = true;
+                    try { ElevatedWindowDragged(_dragElevatedName.Length == 0 ? null : _dragElevatedName); } catch { }
+                }
+                return;
+            }
+
             // Größe-Taste zweimal schnell: letzte Auswahl übernehmen
             if (mode == Mode.Resize)
             {
@@ -880,6 +898,7 @@ namespace WindowGrid
             if (r <= l || b <= t) return;
             QuickZone z = _settings.Zones[n - 1];
             z.Left = l; z.Top = t; z.Right = r; z.Bottom = b;
+            z.LinkLayout = z.LinkZone = -1; // eigene Auswahl ersetzt eine Verknüpfung mit einem Layout (ab 1.93)
             z.Name = Ui.Get(TextId.CustomZone, n);
             try { _settings.Save(); } catch { }
             Flash(Ui.Get(TextId.QuickZoneSaved, n));

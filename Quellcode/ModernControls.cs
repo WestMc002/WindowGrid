@@ -230,10 +230,14 @@ namespace WindowGrid
         }
     }
 
-    /// <summary>Zahleneingabe mit − und + (Mausrad und Pfeiltasten funktionieren auch).</summary>
+    /// <summary>
+    /// Zahleneingabe mit − und + (Mausrad und Pfeiltasten funktionieren auch). Ab 1.93 lassen sich die Ziffern auch direkt
+    /// tippen: Enter, Tab oder ein Klick woanders übernimmt (auf Minimum/Maximum begrenzt), Esc verwirft die Eingabe.
+    /// </summary>
     internal sealed class Stepper : ModernControl
     {
         private int _value;
+        private string _typed; // gerade getippte Ziffern (null = keine Eingabe)
         private int _min;
         private int _max = 100;
         private int _hoverPart; // -1 minus, 0 mitte, 1 plus
@@ -263,6 +267,7 @@ namespace WindowGrid
             get { return _value; }
             set
             {
+                if (_typed != null) { _typed = null; Invalidate(); } // von außen gesetzt: laufende Eingabe verwerfen
                 int v = Math.Max(_min, Math.Min(_max, value));
                 if (v == _value) return;
                 _value = v;
@@ -283,7 +288,7 @@ namespace WindowGrid
         {
             int p = PartAt(e.X);
             if (p != _hoverPart) { _hoverPart = p; Invalidate(); }
-            Cursor = p == 0 ? Cursors.Default : Cursors.Hand;
+            Cursor = p == 0 ? Cursors.IBeam : Cursors.Hand;
             base.OnMouseMove(e);
         }
 
@@ -302,6 +307,7 @@ namespace WindowGrid
                 int p = PartAt(e.X);
                 if (p != 0)
                 {
+                    Commit();
                     _repeatDir = p;
                     Value += p;
                     _repeat.Interval = 400;
@@ -319,6 +325,7 @@ namespace WindowGrid
 
         protected override void OnMouseWheel(MouseEventArgs e)
         {
+            Commit();
             Value += e.Delta > 0 ? 1 : -1;
             base.OnMouseWheel(e);
         }
@@ -329,8 +336,62 @@ namespace WindowGrid
             return base.IsInputKey(keyData);
         }
 
+        /// <summary>Getippte Ziffern übernehmen (begrenzt auf Minimum/Maximum).</summary>
+        public void Commit()
+        {
+            if (_typed == null) return;
+            string t = _typed;
+            _typed = null;
+            int v;
+            if (t.Length > 0 && int.TryParse(t, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out v)) Value = v;
+            Invalidate();
+        }
+
+        private void CancelTyping()
+        {
+            if (_typed == null) return;
+            _typed = null;
+            Invalidate();
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            // während der Eingabe: Enter übernimmt, Esc verwirft – erst der nächste Druck speichert bzw. schließt das Fenster
+            if (_typed != null && keyData == Keys.Enter) { Commit(); return true; }
+            if (_typed != null && keyData == Keys.Escape) { CancelTyping(); return true; }
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        protected override void OnKeyPress(KeyPressEventArgs e)
+        {
+            if (e.KeyChar >= '0' && e.KeyChar <= '9')
+            {
+                int digits = Math.Max(1, Math.Max(_max, Math.Abs(_min)).ToString(System.Globalization.CultureInfo.InvariantCulture).Length);
+                string t = _typed ?? "";
+                if (t.Length < digits) _typed = t + e.KeyChar;
+                Invalidate();
+                e.Handled = true;
+            }
+            else if (e.KeyChar == '\b')
+            {
+                if (_typed == null) _typed = _value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                _typed = _typed.Length > 0 ? _typed.Substring(0, _typed.Length - 1) : "";
+                Invalidate();
+                e.Handled = true;
+            }
+            base.OnKeyPress(e);
+        }
+
+        protected override void OnLostFocus(EventArgs e)
+        {
+            Commit();
+            base.OnLostFocus(e);
+        }
+
         protected override void OnKeyDown(KeyEventArgs e)
         {
+            if (e.KeyCode == Keys.Up || e.KeyCode == Keys.Down || e.KeyCode == Keys.Left || e.KeyCode == Keys.Right ||
+                e.KeyCode == Keys.PageUp || e.KeyCode == Keys.PageDown) Commit();
             if (e.KeyCode == Keys.Up || e.KeyCode == Keys.Right) { Value++; e.Handled = true; }
             else if (e.KeyCode == Keys.Down || e.KeyCode == Keys.Left) { Value--; e.Handled = true; }
             else if (e.KeyCode == Keys.PageUp) { Value += 10; e.Handled = true; }
@@ -356,11 +417,24 @@ namespace WindowGrid
             DrawButton(g, new RectangleF(3f * sc, 3f * sc, btn - 6f * sc, Height - 6f * sc), false, _hoverPart == -1 && Hover, _value <= _min, p, sc);
             DrawButton(g, new RectangleF(Width - btn + 3f * sc, 3f * sc, btn - 6f * sc, Height - 6f * sc), true, _hoverPart == 1 && Hover, _value >= _max, p, sc);
 
-            string text = _value.ToString() + (string.IsNullOrEmpty(Suffix) ? "" : " " + Suffix);
+            string text = (_typed ?? _value.ToString()) + (string.IsNullOrEmpty(Suffix) ? "" : " " + Suffix);
             using (Font f = Theme.UiFont(14f * sc, FontStyle.Bold))
             using (SolidBrush b = new SolidBrush(p.Text))
             using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-                g.DrawString(text, f, b, new RectangleF(btn, 0, Width - 2 * btn, Height), sf);
+            {
+                RectangleF area = new RectangleF(btn, 0, Width - 2 * btn, Height);
+                g.DrawString(text, f, b, area, sf);
+                if (_typed != null)
+                {
+                    // Eingabe läuft: Schreibmarke hinter den getippten Ziffern
+                    float tw = _typed.Length > 0 ? g.MeasureString(_typed, f, PointF.Empty, StringFormat.GenericTypographic).Width : 0f;
+                    float full = g.MeasureString(text, f, PointF.Empty, StringFormat.GenericTypographic).Width;
+                    float x = area.X + (area.Width - full) / 2f + tw + 1.5f * sc;
+                    float h = f.GetHeight(g);
+                    using (Pen caret = new Pen(Theme.Accent, 1.5f * sc))
+                        g.DrawLine(caret, x, Height / 2f - h / 2f + 2f * sc, x, Height / 2f + h / 2f - 2f * sc);
+                }
+            }
         }
 
         private static void DrawButton(Graphics g, RectangleF r, bool plus, bool hover, bool disabled, Palette p, float sc)

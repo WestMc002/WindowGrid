@@ -41,7 +41,7 @@ namespace WindowGrid
         private Label _keyHint;
         private Slider _dim;
         private Label _dimValue;
-        private ToggleSwitch _sysAccent, _showSize, _showMargins, _animate, _autostart, _updateCheck, _autoInstall;
+        private ToggleSwitch _sysAccent, _showSize, _showMargins, _animate, _autostart, _askElevated, _updateCheck, _autoInstall;
         private Label _autoInstallLabel;
         private bool _autostartLoaded; // Stand von "Mit Windows starten" beim Laden (das Tray-Menü schaltet sofort um)
         private const int RowH = 56;   // Höhe einer Zeile mit Titel und Erklärung
@@ -68,6 +68,7 @@ namespace WindowGrid
         private ContextMenuStrip _moreMenu;
         private ModernToolTip _tips;
         private ZonesEditor _zones;
+        private LayoutsEditor _layoutsEd;
         private MonitorsEditor _monitors;
         private ExcludeEditor _excluded;
 
@@ -191,7 +192,7 @@ namespace WindowGrid
             _content.Controls.Add(_bar);
 
             // Seiten: Raster, Bedienung, Schnellzonen, Darstellung, Ausnahmen, Allgemein
-            _pages = new Panel[6];
+            _pages = new Panel[7];
             for (int i = 0; i < _pages.Length; i++)
             {
                 _pages[i] = new Panel();
@@ -248,27 +249,40 @@ namespace WindowGrid
             Label zoneKeysLabel = AddRow(input, Ui.Get(TextId.ZoneShortcuts), Ui.Get(TextId.ZoneShortcutsInfo), _zoneKeys, i0 + 3 * rh);
             _tips.SetToolTip(zoneKeysLabel,
                 Ui.Get(TextId.ZoneShortcutsHint));
+            // ab 1.93: Rückfrage „mit Administratorrechten neu starten“ abschaltbar (kommt nur noch beim Aufruf des Rasters)
+            _askElevated = MakeToggle();
+            AddRow(input, Ui.Get(TextId.AskElevated), Ui.Get(TextId.AskElevatedInfo), _askElevated, i0 + 4 * rh);
             _keyHint = MakeLabel(KeyHintText, 12.5f, false, true);
-            _keyHint.Location = new Point(S(18), i0 + 4 * rh + S(6));
+            _keyHint.Location = new Point(S(18), i0 + 5 * rh + S(6));
             input.Controls.Add(_keyHint);
             input.Height = _keyHint.Bottom + S(18);
 
-            // ================= Seite 3: Schnellzonen =================
+            // ================= Seite 4: Schnellzonen =================
             Label zonesSub = MakeLabel(
                 Ui.Get(TextId.ZonesHint), 12.5f, false, true);
             zonesSub.MaximumSize = new Size(S(554), 0);
             zonesSub.Location = new Point(S(30), 0);
-            _pages[2].Controls.Add(zonesSub);
+            _pages[3].Controls.Add(zonesSub);
             ModernButton zoneDefaults = new ModernButton();
             zoneDefaults.Text = Ui.Get(TextId.DefaultZones);
             zoneDefaults.Bounds = new Rectangle(cardX + cardW - S(140), S(2), S(140), S(30));
-            _pages[2].Controls.Add(zoneDefaults);
-            Card zonesCard = MakeCard(_pages[2], null, new Rectangle(cardX, S(56), cardW, S(ZonesEditor.CardHeight)));
+            _pages[3].Controls.Add(zoneDefaults);
+            Card zonesCard = MakeCard(_pages[3], null, new Rectangle(cardX, S(56), cardW, S(ZonesEditor.CardHeight)));
             _zones = new ZonesEditor(zonesCard, _sc);
-            zoneDefaults.Click += delegate { _edit.Zones = QuickZone.Defaults(); _zones.Load(_edit.Zones); };
+            _zones.Tips = _tips;
+            zoneDefaults.Click += delegate
+            {
+                _edit.Zones = QuickZone.Defaults();
+                _edit.LinkMatchingZones(); // passende Layout-Zonen (z. B. Hälften, Drittel) gleich wieder verknüpfen
+                _edit.ApplyLayoutLinks();
+                _zones.Load(_edit.Zones, _edit.Layouts);
+            };
 
-            // ================= Seite 4: Darstellung =================
-            Card look = MakeCard(_pages[3], Ui.Get(TextId.Appearance), new Rectangle(cardX, 0, cardW, r0 + 6 * rh + S(10)));
+            // ================= Seite 3: Layouts (ab 1.93, Idee von Vaso73), in der Navigation vor den Schnellzonen =================
+            _layoutsEd = new LayoutsEditor(_pages[2], _edit, _sc, _tips, cardX, cardW);
+
+            // ================= Seite 5: Darstellung =================
+            Card look = MakeCard(_pages[4], Ui.Get(TextId.Appearance), new Rectangle(cardX, 0, cardW, r0 + 6 * rh + S(10)));
             _dim = new Slider();
             _dim.Minimum = 0;
             _dim.Maximum = 80;
@@ -293,16 +307,16 @@ namespace WindowGrid
             _animate = MakeToggle();
             AddRow(look, Ui.Get(TextId.Animate), Ui.Get(TextId.AnimateInfo), _animate, r0 + 5 * rh);
 
-            // ================= Seite 5: Ausnahmen (Fachkarte) =================
-            Card exclude = MakeCard(_pages[4], Ui.Get(TextId.Exceptions), new Rectangle(cardX, 0, cardW, S(280)));
+            // ================= Seite 6: Ausnahmen (Fachkarte) =================
+            Card exclude = MakeCard(_pages[5], Ui.Get(TextId.Exceptions), new Rectangle(cardX, 0, cardW, S(280)));
             _excluded = new ExcludeEditor(exclude, _sc);
             exclude.Height = S(_excluded.CardHeight);
-            _pages[4].AutoScroll = true; // viele laufende Programme
-            _pages[4].HandleCreated += delegate { ThemeScrollbars(); };
+            _pages[5].AutoScroll = true; // viele laufende Programme
+            _pages[5].HandleCreated += delegate { ThemeScrollbars(); };
 
-            // ================= Seite 6: Allgemein =================
+            // ================= Seite 7: Allgemein =================
             // feste Reihenfolge der Karten (globale Vorgabe): Allgemein, Start und Hintergrund, Updates
-            Card general = MakeCard(_pages[5], Ui.Get(TextId.General), new Rectangle(cardX, 0, cardW, r0 + 2 * rh + S(10)));
+            Card general = MakeCard(_pages[6], Ui.Get(TextId.General), new Rectangle(cardX, 0, cardW, r0 + 2 * rh + S(10)));
             _language = new ModernButton
             {
                 HasDropDown = true,
@@ -321,12 +335,12 @@ namespace WindowGrid
             _tips.SetToolTip(snapButton, Ui.Get(TextId.SnapSettings));
 
             // kein Autostart mit Administratorrechten (globale Vorgabe)
-            Card startup = MakeCard(_pages[5], Ui.Get(TextId.StartupCard), new Rectangle(cardX, general.Bottom + S(16), cardW, r0 + rh + S(10)));
+            Card startup = MakeCard(_pages[6], Ui.Get(TextId.StartupCard), new Rectangle(cardX, general.Bottom + S(16), cardW, r0 + rh + S(10)));
             _autostart = MakeToggle();
             AddRow(startup, Ui.Get(TextId.StartWithWindows), Ui.Get(TextId.StartWithWindowsInfo), _autostart, r0);
 
             // "Automatisch prüfen" und "Automatisch aktualisieren" (nicht mehr im Info-Fenster, globale Vorgabe)
-            Card updates = MakeCard(_pages[5], Ui.Get(TextId.Updates), new Rectangle(cardX, startup.Bottom + S(16), cardW, r0 + 2 * rh + S(10)));
+            Card updates = MakeCard(_pages[6], Ui.Get(TextId.Updates), new Rectangle(cardX, startup.Bottom + S(16), cardW, r0 + 2 * rh + S(10)));
             _updateCheck = MakeToggle();
             AddRow(updates, Ui.Get(TextId.CheckAutomatically), Ui.Get(TextId.CheckAutomaticallyInfo), _updateCheck, r0);
             _autoInstall = MakeToggle();
@@ -368,8 +382,8 @@ namespace WindowGrid
             _tips.SetToolTip(_navMenu, Ui.Get(TextId.ToggleNavigation));
             _navPin = AddNav("", '', delegate { SetNavPinned(!_original.NavPinned); });
             _navPin.IconOnly = true;
-            string[] names = { Ui.Get(TextId.Grid), Ui.Get(TextId.Controls), Ui.Get(TextId.QuickZones), Ui.Get(TextId.Appearance), Ui.Get(TextId.Exceptions), Ui.Get(TextId.General) };
-            char[] glyphs = { '', MenuHelper.Keyboard, '', '', '\uE733', '' };
+            string[] names = { Ui.Get(TextId.Grid), Ui.Get(TextId.Controls), Ui.Get(TextId.LayoutsTitle), Ui.Get(TextId.QuickZones), Ui.Get(TextId.Appearance), Ui.Get(TextId.Exceptions), Ui.Get(TextId.General) };
+            char[] glyphs = { '', MenuHelper.Keyboard, '\uECA5', '', '', '\uE733', '' };
             _navItems = new NavButton[names.Length];
             for (int i = 0; i < names.Length; i++)
             {
@@ -452,10 +466,14 @@ namespace WindowGrid
 
         internal int CurrentPage { get { return _page; } }
 
-        /// <summary>Seite anzeigen: 0 Raster, 1 Bedienung, 2 Schnellzonen, 3 Darstellung, 4 Allgemein.</summary>
+        /// <summary>Seite anzeigen: 0 Raster, 1 Bedienung, 2 Layouts, 3 Schnellzonen, 4 Darstellung, 5 Ausnahmen, 6 Allgemein.</summary>
         public void SelectPage(int index)
         {
             if (index < 0 || index >= _pages.Length) return;
+            // Schnellzonen und Layouts hängen zusammen (Verknüpfungen): beim Wechsel abgleichen
+            if (_page == 3 && index != 3) _zones.Read(_edit.Zones);
+            if (index == 3 && _page != 3) { _edit.ApplyLayoutLinks(); _zones.Load(_edit.Zones, _edit.Layouts); }
+            if (index == 2) _layoutsEd.Refresh();
             _page = index;
             for (int i = 0; i < _pages.Length; i++)
             {
@@ -944,6 +962,7 @@ namespace WindowGrid
             _showSize.Checked = _edit.ShowSize;
             _showMargins.Checked = _edit.ShowMargins;
             _animate.Checked = _edit.Animate;
+            _askElevated.Checked = _edit.AskElevated;
             UpdateLanguageButton();
             if (includeAutostart)
             {
@@ -953,7 +972,8 @@ namespace WindowGrid
             _updateCheck.Checked = _edit.UpdateCheck;
             _autoInstall.Checked = !Demo.Active && _edit.AutoInstall;
             SyncAutoInstall();
-            _zones.Load(_edit.Zones);
+            _zones.Load(_edit.Zones, _edit.Layouts);
+            _layoutsEd.Load();
             _monitors.Load(_edit.Monitors, _edit.Columns, _edit.Rows);
             _excluded.Text = _edit.Excluded;
             UpdatePreview();
@@ -977,7 +997,9 @@ namespace WindowGrid
             _edit.ShowSize = _showSize.Checked;
             _edit.ShowMargins = _showMargins.Checked;
             _edit.Animate = _animate.Checked;
-            _zones.Read(_edit.Zones);
+            _edit.AskElevated = _askElevated.Checked;
+            if (_page == 3) _zones.Read(_edit.Zones); // auf anderen Seiten ist _edit schon aktuell (SelectPage)
+            _edit.ApplyLayoutLinks(); // verknüpfte Schnellzonen bekommen die aktuellen Maße ihrer Layout-Zone
             _monitors.Read(_edit.Monitors);
             _edit.Excluded = _excluded.Text;
             _edit.UpdateCheck = _updateCheck.Checked;

@@ -86,7 +86,8 @@ namespace WindowGrid
                             Pump(200);
                         }
 
-                        Shot(backdrop, delegate { SettingsForm zf = new SettingsForm(settings, icon); zf.SelectPage(2); return zf; }, Path.Combine(outDir, "zonen-" + suffix + ".png"));
+                        Shot(backdrop, delegate { SettingsForm lf = new SettingsForm(settings, icon); lf.SelectPage(2); return lf; }, Path.Combine(outDir, "layouts-" + suffix + ".png"));
+                        Shot(backdrop, delegate { SettingsForm zf = new SettingsForm(settings, icon); zf.SelectPage(3); return zf; }, Path.Combine(outDir, "zonen-" + suffix + ".png"));
                         Shot(backdrop, delegate { return new AboutDialog(null); }, Path.Combine(outDir, "info-" + suffix + ".png"));
 
                         // Raster über dem Beispiel-Desktop

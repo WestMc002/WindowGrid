@@ -27,6 +27,7 @@ The screenshots show the German interface; the program also comes in English and
 - **Center** with one key (default C)
 - **Finer or coarser grid** with the mouse wheel (from 1/16 to 4 ×)
 - **Quick zones 1–9:** jump to a stored area with a digit key, Shift+digit saves the current selection; editor with preview
+- **Layouts (idea by Vaso73):** set up zones with shared dividers and link them to the quick zones; comes with “Halves” and “Thirds”
 - **Quick zones without the mouse:** Ctrl+Win+Alt+1–9 moves the active window to a quick zone
 - **Fill the rest of the screen:** when a window fills a whole side, WindowGrid offers the other open windows for the free strip next to it
 - **Grid per monitor:** individual columns and rows for each monitor
@@ -76,6 +77,11 @@ Run `Erstellen.bat` in the project folder. It
     <td><img src="Screenshots/zentriert-dunkel.png" alt="Centered window, dark"></td>
   </tr>
   <tr><td colspan="2" align="center">Centered, equal margins highlighted</td></tr>
+  <tr>
+    <td><img src="Screenshots/layouts-hell.png" alt="Layouts, light"></td>
+    <td><img src="Screenshots/layouts-dunkel.png" alt="Layouts, dark"></td>
+  </tr>
+  <tr><td colspan="2" align="center">Layouts with shared dividers</td></tr>
   <tr>
     <td><img src="Screenshots/zonen-hell.png" alt="Quick zones, light"></td>
     <td><img src="Screenshots/zonen-dunkel.png" alt="Quick zones, dark"></td>

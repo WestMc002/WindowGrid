@@ -25,6 +25,7 @@ Fenster beim Ziehen per Raster anordnen – ein moderner Nachbau der bekannten W
 - **Zentrieren** mit einer Taste (Standard C)
 - **Raster feiner oder gröber** mit dem Mausrad (1/16 bis 4-fach)
 - **Schnellzonen 1–9:** mit einer Ziffer auf einen gespeicherten Bereich springen, Umschalt+Ziffer speichert die aktuelle Auswahl; Editor mit Vorschau
+- **Layouts (Idee von Vaso73):** Zonen mit gemeinsamen Trennlinien bequem einstellen und mit den Schnellzonen verknüpfen; vorbelegt mit „Hälften“ und „Drittel“
 - **Schnellzonen ohne Maus:** Strg+Win+Alt+1–9 setzt das aktive Fenster auf eine Schnellzone
 - **Rest des Bildschirms füllen:** füllt ein Fenster eine ganze Seite, bietet WindowGrid im freien Streifen daneben die anderen offenen Fenster zur Auswahl an
 - **Raster je Monitor:** eigene Spalten und Zeilen für jeden Monitor
@@ -74,6 +75,11 @@ Tipp für Windows 11: die Andocklayouts am oberen Bildschirmrand ausschalten (Ei
     <td><img src="Screenshots/zentriert-dunkel.png" alt="Zentriertes Fenster, dunkel"></td>
   </tr>
   <tr><td colspan="2" align="center">Zentriert, gleiche Abstände hervorgehoben</td></tr>
+  <tr>
+    <td><img src="Screenshots/layouts-hell.png" alt="Layouts, hell"></td>
+    <td><img src="Screenshots/layouts-dunkel.png" alt="Layouts, dunkel"></td>
+  </tr>
+  <tr><td colspan="2" align="center">Layouts mit gemeinsamen Trennlinien</td></tr>
   <tr>
     <td><img src="Screenshots/zonen-hell.png" alt="Schnellzonen, hell"></td>
     <td><img src="Screenshots/zonen-dunkel.png" alt="Schnellzonen, dunkel"></td>

@@ -140,6 +140,8 @@ namespace WindowGrid
     {
         public RectangleF Zone;
         public float UiScale = 1f;
+        /// <summary>Mit einer Layout-Zone verknüpft: kleines Ketten-Symbol unten rechts.</summary>
+        public bool Linked;
 
         public ZonePreview()
         {
@@ -169,6 +171,22 @@ namespace WindowGrid
             using (GraphicsPath path = Theme.RoundRect(z, 2f * UiScale))
             using (SolidBrush b = new SolidBrush(Theme.Accent))
                 g.FillPath(b, path);
+            if (Linked)
+            {
+                // Ketten-Symbol ohne Kreis: auf dem Hintergrund orange (fällt auf), liegt es auf der blauen Zone, dann weiß
+                // (Orange auf Blau ist schlecht lesbar, ein Rand darum wirkte verschwommen)
+                int size = (int)Math.Round(12f * UiScale);
+                float m = 4f * UiScale, x = Width - size - m, y = Height - size - m;
+                bool onZone = z.IntersectsWith(new RectangleF(x, y, size, size));
+                Color color = onZone ? Color.White
+                    : (Theme.IsDark ? Color.FromArgb(0xFF, 0x9A, 0x2E) : Color.FromArgb(0xF7, 0x63, 0x0C));
+                Image img = MenuHelper.Glyph('\uE71B', color, size); // Kette (Link)
+                if (img != null)
+                {
+                    g.DrawImage(img, x, y, size, size);
+                    img.Dispose();
+                }
+            }
         }
     }
 
@@ -186,6 +204,11 @@ namespace WindowGrid
         private readonly TextField[] _names = new TextField[9];
         private readonly Stepper[,] _values = new Stepper[9, 4];
         private readonly ZonePreview[] _previews = new ZonePreview[9];
+        private readonly bool[] _linked = new bool[9];
+        private bool _loading;
+
+        /// <summary>Tooltips für verknüpfte Zeilen (ab 1.93); null = keine.</summary>
+        public ToolTip Tips;
 
         /// <summary>Höhe der Karte in logischen Einheiten.</summary>
         public const int CardHeight = HeadH + 4 + 9 * RowH + 4;
@@ -235,7 +258,12 @@ namespace WindowGrid
                     st.Maximum = 100;
                     st.Bounds = new Rectangle(xVal + k * (stepW + stepGap), y + S(4), stepW, S(30));
                     int row = i;
-                    st.ValueChanged += delegate { UpdatePreview(row); };
+                    st.ValueChanged += delegate
+                    {
+                        // ab 1.93: Werte einer verknüpften Zone hier ändern hebt die Verknüpfung auf (eigene Werte)
+                        if (!_loading && _linked[row]) SetLinked(row, false, null);
+                        UpdatePreview(row);
+                    };
                     card.Controls.Add(st);
                     _values[i, k] = st;
                 }
@@ -244,8 +272,13 @@ namespace WindowGrid
 
         private int S(float v) { return (int)Math.Round(v * _sc); }
 
-        public void Load(QuickZone[] zones)
+        /// <summary>
+        /// Zonen anzeigen. Mit einem Layout verknüpfte Zonen (ab 1.93) zeigen dessen Werte und ein Ketten-Symbol in der
+        /// Vorschau; ändert man ihre Werte hier, wird die Verknüpfung aufgehoben (Tooltip sagt das).
+        /// </summary>
+        public void Load(QuickZone[] zones, List<ZoneLayout> layouts)
         {
+            _loading = true;
             for (int i = 0; i < 9 && i < zones.Length; i++)
             {
                 _names[i].Text = zones[i].DisplayName(i);
@@ -253,8 +286,26 @@ namespace WindowGrid
                 _values[i, 1].Value = zones[i].Top;
                 _values[i, 2].Value = zones[i].Right;
                 _values[i, 3].Value = zones[i].Bottom;
+                bool linked = zones[i].IsLinked && layouts != null && zones[i].LinkLayout < layouts.Count;
+                SetLinked(i, linked, linked
+                    ? Ui.Get(TextId.LayoutLinkedTip, layouts[zones[i].LinkLayout].DisplayName, zones[i].LinkZone + 1)
+                    : null);
                 UpdatePreview(i);
             }
+            _loading = false;
+        }
+
+        private void SetLinked(int i, bool linked, string tip)
+        {
+            _linked[i] = linked;
+            _previews[i].Linked = linked;
+            _previews[i].Invalidate();
+            for (int k = 0; k < 4; k++)
+            {
+                _values[i, k].Enabled = true; // auch verknüpfte Zeilen bleiben bedienbar
+                if (Tips != null) Tips.SetToolTip(_values[i, k], tip);
+            }
+            if (Tips != null) Tips.SetToolTip(_previews[i], tip);
         }
 
         /// <summary>Werte in die Zonen schreiben (vertauschte Werte richtigstellen, Mindestgröße 1 %).</summary>
@@ -262,6 +313,13 @@ namespace WindowGrid
         {
             for (int i = 0; i < 9 && i < zones.Length; i++)
             {
+                if (_linked[i])
+                {
+                    // verknüpft: Werte kommen aus dem Layout, nur der Name wird übernommen
+                    string linkedName = _names[i].Text.Trim();
+                    if (linkedName != zones[i].DisplayName(i)) zones[i].Name = linkedName;
+                    continue;
+                }
                 int l = _values[i, 0].Value, t = _values[i, 1].Value, r = _values[i, 2].Value, b = _values[i, 3].Value;
                 if (r < l) { int x = l; l = r; r = x; }
                 if (b < t) { int x = t; t = b; b = x; }
@@ -270,6 +328,7 @@ namespace WindowGrid
                 string name = _names[i].Text.Trim();
                 if (name != zones[i].DisplayName(i)) zones[i].Name = name;
                 zones[i].Left = l; zones[i].Top = t; zones[i].Right = r; zones[i].Bottom = b;
+                zones[i].LinkLayout = zones[i].LinkZone = -1; // hier geändert bzw. nie verknüpft: eigene Werte
             }
         }
 
