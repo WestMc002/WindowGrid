@@ -84,10 +84,15 @@ jobs:
         run: |
           [Console]::OutputEncoding = [Text.Encoding]::UTF8
           $ver = '${{ steps.ver.outputs.ver }}'
-          # neuester Commit, dessen Titel genau diese Versionsnummer nennt
+          # ab 1.103: gezielt der Aenderungen-Commit "WindowGrid <Version> - Aenderungen" (Gedankenstrich oder Bindestrich);
+          # aeltere Versionen ohne solchen Commit nehmen wie bisher den neuesten Commit, dessen Titel genau diese
+          # Versionsnummer nennt
+          $titel = '^[0-9a-f]+ WindowGrid ' + [regex]::Escape($ver) + ' [\u2013-] \u00c4nderungen\s*$'
           $genau = '^[0-9a-f]+ WindowGrid ' + [regex]::Escape($ver) + '(?=[ :]|$)'
           $sha = $null
-          $treffer = git log --format='%H %s' | Where-Object { $_ -match $genau } | Select-Object -First 1
+          $log = @(git log --format='%H %s')
+          $treffer = $log | Where-Object { $_ -match $titel } | Select-Object -First 1
+          if(-not $treffer) { $treffer = $log | Where-Object { $_ -match $genau } | Select-Object -First 1 }
           if($treffer) { $sha = $treffer.Split(' ')[0] }
           # Text des Versions-Commits: Zeilen mit "- " auf Deutsch, danach eine Zeile "English:" und dieselben
           # Punkte auf Englisch. Ohne "English:" gelten alle Punkte als deutsch (Versionen vor der Umstellung).

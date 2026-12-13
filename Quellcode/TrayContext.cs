@@ -170,18 +170,27 @@ namespace WindowGrid
             if (Program.InstallNow && !Demo.Active && !Autostart.IsElevated)
                 Updater.CheckAsync(_settings, _invoker, false, delegate
                 {
+                    // ab 1.103 (Regel vom 13.12.2026, Referenz RDP Pilot 1.74): Kommt es trotz übernommenem Auftrag nicht
+                    // zur Installation (kein Update mehr, anderes Release, Installation gescheitert oder nicht möglich),
+                    // den Merker zurücksetzen; die normale Update-Prüfung (Timer, 15 s nach dem Start) läuft unabhängig
+                    // davon und behält danach ihre üblichen Regeln.
                     ReleaseInfo found = Updater.Available;
-                    if (found == null || !Updater.CanInstall()) return;
+                    if (found == null || !Updater.CanInstall() || Updater.Busy)
+                    {
+                        EndInstallOrder(found == null ? "kein Update mehr verfügbar" : "Update derzeit nicht installierbar");
+                        return;
+                    }
                     if (!string.Equals(found.Version, Program.ApprovedVersion, StringComparison.Ordinal) ||
                         !string.Equals(found.Sha256, Program.ApprovedSha256, StringComparison.OrdinalIgnoreCase))
                     {
-                        Log.Write("Update", "Updateauftrag für Version " + Program.ApprovedVersion + ", gefunden wurde " +
-                            found.Version + " (oder eine andere Prüfsumme) – nicht ohne neue Zustimmung installiert.");
+                        EndInstallOrder("Updateauftrag für Version " + Program.ApprovedVersion + ", gefunden wurde " +
+                            found.Version + " (oder eine andere Prüfsumme) – nicht ohne neue Zustimmung installiert");
                         Updater.InstallInteractive(VisibleForm, _invoker, null);
                         return;
                     }
                     Updater.InstallSilently(_invoker, trayOnly, delegate (string error)
                     {
+                        EndInstallOrder("Installation gescheitert");
                         MessageBox.Show(Ui.Get(TextId.UpdateFailedRunning, error),
                             AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     });
@@ -195,6 +204,18 @@ namespace WindowGrid
             _autoRetry = new System.Windows.Forms.Timer();
             _autoRetry.Interval = 5 * 60 * 1000;
             _autoRetry.Tick += delegate { _autoRetry.Stop(); TryAutoUpdate(); };
+        }
+
+        /// <summary>
+        /// Updateauftrag aus „--aktualisieren“ beenden, ohne zu installieren: Merker zurücksetzen und den Grund ins
+        /// Fehlerprotokoll schreiben. Danach gilt die normale Update-Prüfung samt „Automatisch aktualisieren“.
+        /// </summary>
+        private static void EndInstallOrder(string reason)
+        {
+            if (!Program.InstallNow) return;
+            Program.InstallNow = false;
+            Program.ApprovedVersion = Program.ApprovedSha256 = null;
+            Log.Write("Update", "Updateauftrag beendet ohne Installation: " + reason + ".");
         }
 
         /// <summary>
