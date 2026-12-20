@@ -53,7 +53,7 @@ namespace WindowGrid
             _palette = Theme.Current;
             _headingFont = Theme.UiFont(16f * scale, FontStyle.Bold);
             _tileFont = Theme.UiFont(13.5f * scale, FontStyle.Regular);
-            Text = Ui.Get(TextId.PickWindow);
+            Text = L.T("Fenster auswählen");
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
             StartPosition = FormStartPosition.Manual;
@@ -111,7 +111,7 @@ namespace WindowGrid
                 Bounds = new Rectangle(pad, pad, ClientSize.Width - 2 * pad - button - gap, button)
             };
             Controls.Add(heading);
-            AddButton("×", Ui.Get(TextId.Close), new Rectangle(ClientSize.Width - pad - button, pad, button, button), Close);
+            AddButton("×", L.T("Schließen"), new Rectangle(ClientSize.Width - pad - button, pad, button, button), Close);
 
             int top = pad + button + gap;
             int width = ClientSize.Width - 2 * pad;
@@ -134,10 +134,10 @@ namespace WindowGrid
                 int y = ClientSize.Height - pad - button;
                 int right = ClientSize.Width - pad;
                 if (_page > 0)
-                    AddButton("‹", Ui.Get(TextId.PreviousPage), new Rectangle(right - 2 * button - gap, y, button, button),
+                    AddButton("‹", L.T("Vorherige Seite"), new Rectangle(right - 2 * button - gap, y, button, button),
                         delegate { _page--; BuildPage(); });
                 if (_page + 1 < pageCount)
-                    AddButton("›", Ui.Get(TextId.NextPage), new Rectangle(right - button, y, button, button),
+                    AddButton("›", L.T("Nächste Seite"), new Rectangle(right - button, y, button, button),
                         delegate { _page++; BuildPage(); });
             }
 

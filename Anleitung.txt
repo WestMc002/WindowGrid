@@ -219,6 +219,9 @@ Fehlerprotokoll, Export/Import, Standardwerte) und "Beenden" (beendet WindowGrid
 der Seite geht nichts verloren.
 Zahlenfelder: mit − und +, Mausrad oder Pfeiltasten ändern – oder die Zahl direkt
 tippen. Enter, Tab oder ein Klick daneben übernimmt, Esc verwirft.
+Das Fenster lässt sich größer ziehen und maximieren; die Seiten werden dann höher,
+Listen (z. B. Ausnahmen) zeigen mehr Einträge. Größe, "maximiert" und der Bildschirm
+werden gemerkt; das Fenster öffnet mittig auf dem Bildschirm, auf dem es zuletzt war.
 
 - Spalten / Zeilen  : Feinheit des Rasters (1 bis 100)
 - Abstand           : Lücke zwischen den Fenstern und zum Bildschirmrand (px)
@@ -230,14 +233,17 @@ tippen. Enter, Tab oder ein Klick daneben übernimmt, Esc verwirft.
 - Farbe             : Windows-Akzentfarbe oder eigene Farbe
 - Freie Felder      : Maßlinien zum Bildschirmrand ein-/ausblenden
 - Allgemein         : Karten "Allgemein" (Sprache, Windows-Andocklayouts),
-                      "Start und Hintergrund" (Mit Windows starten) und "Updates"
-                      (Automatisch prüfen, Automatisch aktualisieren)
+                      "Start und Hintergrund" (Mit Windows starten), "Updates"
+                      (Automatisch prüfen, Automatisch aktualisieren) und "Fenster"
+                      (Standardgröße wiederherstellen)
 - Mit Windows starten (Eintrag unter HKCU\...\Run). Im Tray-Menü wirkt der Schalter
                       sofort; "Speichern" überschreibt ihn nur, wenn er auf der Seite
                       umgeschaltet wurde.
 - Sprache           : Automatisch (nach der Anzeigesprache von Windows: Deutsch bei
                       deutschem Windows, Slowakisch bei slowakischem, sonst Englisch),
                       Deutsch, English oder Slovenčina. Gilt nach "Speichern" sofort.
+                      Weitere Sprachen kommen dazu, wenn jemand sie beisteuert; fehlt
+                      dort ein Text, erscheint er auf Englisch.
                       Die Anleitung öffnet sich auf Deutsch (Anleitung.txt) bzw. auf
                       Englisch (Manual.txt). Das Fehlerprotokoll bleibt deutsch.
 - Windows-Andocklayouts: öffnet die Windows-Einstellung, um die Andocklayouts auszuschalten

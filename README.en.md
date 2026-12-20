@@ -35,7 +35,7 @@ The screenshots show the German interface; the program also comes in English and
 - **Fine-tuning with the arrow keys**
 - **Repeat the last selection:** press Space twice quickly
 - **All keys freely assignable**
-- **Languages:** German, English and Slovak – automatically from the Windows display language or set by hand
+- **Languages:** German, English and Slovak – automatically from the Windows display language or set by hand; more languages when someone contributes them
 - Works on **multiple monitors** and with **per-monitor DPI scaling**
 - **Tray icon** with a Windows 11 style menu, light/dark mode and Windows accent color
 - **Autostart** without administrator rights; when you drag a window of an elevated program, WindowGrid offers to restart with administrator rights each time, or use “Restart as administrator” in the tray menu

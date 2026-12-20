@@ -114,19 +114,19 @@ namespace WindowGrid
             switch (buttons)
             {
                 case MessageBoxButtons.OKCancel:
-                    AddButton("OK", DialogResult.OK); AddButton(Ui.Get(TextId.Cancel), DialogResult.Cancel);
+                    AddButton("OK", DialogResult.OK); AddButton(L.T("Abbrechen"), DialogResult.Cancel);
                     _escapeResult = DialogResult.Cancel; break;
                 case MessageBoxButtons.YesNo:
-                    AddButton(Ui.Get(TextId.Yes), DialogResult.Yes); AddButton(Ui.Get(TextId.No), DialogResult.No);
+                    AddButton(L.T("Ja"), DialogResult.Yes); AddButton(L.T("Nein"), DialogResult.No);
                     _escapeResult = DialogResult.No; break;
                 case MessageBoxButtons.YesNoCancel:
-                    AddButton(Ui.Get(TextId.Yes), DialogResult.Yes); AddButton(Ui.Get(TextId.No), DialogResult.No); AddButton(Ui.Get(TextId.Cancel), DialogResult.Cancel);
+                    AddButton(L.T("Ja"), DialogResult.Yes); AddButton(L.T("Nein"), DialogResult.No); AddButton(L.T("Abbrechen"), DialogResult.Cancel);
                     _escapeResult = DialogResult.Cancel; break;
                 case MessageBoxButtons.RetryCancel:
-                    AddButton(Ui.Get(TextId.Retry), DialogResult.Retry); AddButton(Ui.Get(TextId.Cancel), DialogResult.Cancel);
+                    AddButton(L.T("Wiederholen"), DialogResult.Retry); AddButton(L.T("Abbrechen"), DialogResult.Cancel);
                     _escapeResult = DialogResult.Cancel; break;
                 case MessageBoxButtons.AbortRetryIgnore:
-                    AddButton(Ui.Get(TextId.Abort), DialogResult.Abort); AddButton(Ui.Get(TextId.Retry), DialogResult.Retry); AddButton(Ui.Get(TextId.Ignore), DialogResult.Ignore);
+                    AddButton(L.T("Abbrechen", "Vorgang"), DialogResult.Abort); AddButton(L.T("Wiederholen"), DialogResult.Retry); AddButton(L.T("Ignorieren"), DialogResult.Ignore);
                     _escapeResult = DialogResult.Abort; break;
                 default:
                     AddButton("OK", DialogResult.OK);

@@ -221,10 +221,10 @@ namespace WindowGrid
             _sc = scale;
             int xNr = S(18), xPrev = S(44), xName = S(116), xVal = S(278);
             int stepW = S(98), stepGap = S(6);
-            string[] heads = { Ui.Get(TextId.LeftPercent), Ui.Get(TextId.TopPercent), Ui.Get(TextId.RightPercent), Ui.Get(TextId.BottomPercent) };
+            string[] heads = { L.T("Links %"), L.T("Oben %"), L.T("Rechts %"), L.T("Unten %") };
             card.HeaderHeight = S(HeadH);
             card.RowLineInset = S(12);
-            PageUi.HeaderCell(card, Ui.Get(TextId.Name), xName, S(150), ContentAlignment.MiddleLeft, _sc);
+            PageUi.HeaderCell(card, L.T("Name"), xName, S(150), ContentAlignment.MiddleLeft, _sc);
             for (int k = 0; k < 4; k++)
                 PageUi.HeaderCell(card, heads[k], xVal + k * (stepW + stepGap), stepW, ContentAlignment.MiddleLeft, _sc);
 
@@ -288,7 +288,7 @@ namespace WindowGrid
                 _values[i, 3].Value = zones[i].Bottom;
                 bool linked = zones[i].IsLinked && layouts != null && zones[i].LinkLayout < layouts.Count;
                 SetLinked(i, linked, linked
-                    ? Ui.Get(TextId.LayoutLinkedTip, layouts[zones[i].LinkLayout].DisplayName, zones[i].LinkZone + 1)
+                    ? L.F("Verknüpft mit Zone {1} von „{0}“ (Seite „Layouts“). Werte hier ändern hebt die Verknüpfung auf.", layouts[zones[i].LinkLayout].DisplayName, zones[i].LinkZone + 1)
                     : null);
                 UpdatePreview(i);
             }
@@ -366,9 +366,9 @@ namespace WindowGrid
         {
             _sc = scale;
             int xToggle = S(410), xCols = S(476), xRows = S(590), stepW = S(104);
-            PageUi.Head(card, Ui.Get(TextId.CustomGrid), xToggle + S(22), S(46), S(110), _sc);
-            PageUi.Head(card, Ui.Get(TextId.Columns), xCols + stepW / 2, S(46), stepW, _sc);
-            PageUi.Head(card, Ui.Get(TextId.Rows), xRows + stepW / 2, S(46), stepW, _sc);
+            PageUi.Head(card, L.T("Eigenes Raster"), xToggle + S(22), S(46), S(110), _sc);
+            PageUi.Head(card, L.T("Spalten"), xCols + stepW / 2, S(46), stepW, _sc);
+            PageUi.Head(card, L.T("Zeilen"), xRows + stepW / 2, S(46), stepW, _sc);
 
             Screen[] screens = Screen.AllScreens;
             for (int i = 0; i < screens.Length && i < MaxMonitors; i++)
@@ -377,10 +377,10 @@ namespace WindowGrid
                 string device = Settings.DeviceName(sc);
                 int y = S(74) + i * S(46);
 
-                Label name = PageUi.MakeLabel(Ui.Get(TextId.MonitorPrefix) + Number(device, i + 1), 13.5f, false, false, _sc);
+                Label name = PageUi.MakeLabel(L.T("Monitor ") + Number(device, i + 1), 13.5f, false, false, _sc);
                 name.Location = new Point(S(18), y);
                 card.Controls.Add(name);
-                Label info = PageUi.MakeLabel(sc.Bounds.Width + " × " + sc.Bounds.Height + (sc.Primary ? Ui.Get(TextId.PrimaryMonitor) : ""), 12f, false, true, _sc);
+                Label info = PageUi.MakeLabel(sc.Bounds.Width + " × " + sc.Bounds.Height + (sc.Primary ? L.T(" · Hauptmonitor") : ""), 12f, false, true, _sc);
                 info.Location = new Point(S(18), y + S(20));
                 card.Controls.Add(info);
 
@@ -460,7 +460,7 @@ namespace WindowGrid
             _sc = scale;
             int cardW = card.Width;
             Label sub = PageUi.MakeLabel(
-                Ui.Get(TextId.ExceptionHint), 12.5f, false, true, _sc);
+                L.T("Bei diesen Programmen zeigt WindowGrid kein Raster und setzt sie nicht per Tastenkürzel.\nProgrammnamen ohne „.exe“, mehrere mit Semikolon trennen – z. B. mstsc; vlc"), 12.5f, false, true, _sc);
             sub.Location = new Point(S(18), S(44));
             card.Controls.Add(sub);
 
@@ -470,7 +470,7 @@ namespace WindowGrid
             _text.MaxLength = 2000;
             card.Controls.Add(_text);
 
-            Label running = PageUi.MakeLabel(Ui.Get(TextId.OpenPrograms), 12.5f, false, true, _sc);
+            Label running = PageUi.MakeLabel(L.T("Gerade geöffnete Programme – anklicken zum Hinzufügen:"), 12.5f, false, true, _sc);
             running.Location = new Point(S(18), S(132));
             card.Controls.Add(running);
 
@@ -520,7 +520,7 @@ namespace WindowGrid
             if (Demo.Active)
             {
                 // Screenshots: nur Beispielnamen, nichts vom echten Rechner
-                names.AddRange(new[] { Ui.Get(TextId.DemoNotepad), Ui.Get(TextId.DemoExplorer), Ui.Get(TextId.DemoCalculator) });
+                names.AddRange(new[] { L.T("Editor"), L.T("Explorer"), L.T("Rechner") });
                 return names;
             }
             try

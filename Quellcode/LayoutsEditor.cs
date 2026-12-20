@@ -39,12 +39,12 @@ namespace WindowGrid
             _edit = edit;
 
             // über der Karte: Erklärung links, „Neu“ und „Löschen“ rechts (wie „Standardzonen“ auf der Seite Schnellzonen)
-            Label sub = PageUi.MakeLabel(Ui.Get(TextId.LayoutHint), 12.5f, false, true, _sc);
+            Label sub = PageUi.MakeLabel(L.T("Trennlinie ziehen, um benachbarte Zonen gemeinsam zu ändern. Zone anklicken, um sie auszuwählen."), 12.5f, false, true, _sc);
             sub.MaximumSize = new Size(cardW - S(2 * 110 + 8 + 24 + 30), 0);
             sub.Location = new Point(S(30), 0);
             page.Controls.Add(sub);
-            _delete = MakeButton(page, Ui.Get(TextId.LayoutDelete), new Rectangle(cardX + cardW - S(110), S(2), S(110), S(30)));
-            _new = MakeButton(page, Ui.Get(TextId.LayoutNew), new Rectangle(_delete.Left - S(8) - S(110), S(2), S(110), S(30)));
+            _delete = MakeButton(page, L.T("Löschen"), new Rectangle(cardX + cardW - S(110), S(2), S(110), S(30)));
+            _new = MakeButton(page, L.T("Neu"), new Rectangle(_delete.Left - S(8) - S(110), S(2), S(110), S(30)));
             _new.Click += delegate { NewLayout(); };
             _delete.Click += delegate { DeleteLayout(); };
 
@@ -57,14 +57,14 @@ namespace WindowGrid
             Font font = Theme.UiFont(13.5f * _sc, FontStyle.Regular);
 
             // Zeile 1: Layout-Auswahl und Name
-            int w1 = TextRenderer.MeasureText(Ui.Get(TextId.LayoutLabel), font).Width + S(12);
-            Label l1 = MakeText(card, Ui.Get(TextId.LayoutLabel), new Rectangle(pad, y, w1, S(32)));
+            int w1 = TextRenderer.MeasureText(L.T("Layout"), font).Width + S(12);
+            Label l1 = MakeText(card, L.T("Layout"), new Rectangle(pad, y, w1, S(32)));
             _pick = MakeButton(card, "", new Rectangle(l1.Right, y, S(230), S(32)));
             _pick.HasDropDown = true;
             _pick.AccessibleRole = AccessibleRole.ButtonDropDown;
             _pick.Click += delegate { ShowLayoutMenu(); };
-            int w2 = TextRenderer.MeasureText(Ui.Get(TextId.Name), font).Width + S(12);
-            Label l2 = MakeText(card, Ui.Get(TextId.Name), new Rectangle(_pick.Right + S(24), y, w2, S(32)));
+            int w2 = TextRenderer.MeasureText(L.T("Name"), font).Width + S(12);
+            Label l2 = MakeText(card, L.T("Name"), new Rectangle(_pick.Right + S(24), y, w2, S(32)));
             _name = new TextField();
             _name.Font = font;
             _name.MaxLength = 40;
@@ -81,11 +81,11 @@ namespace WindowGrid
             _overview = new QuickOverview(this, _sc);
             _overview.Bounds = new Rectangle(cardW - pad - overviewW, y, overviewW, canvasH);
             card.Controls.Add(_overview);
-            if (tips != null) tips.SetToolTip(_overview, Ui.Get(TextId.LayoutOverviewTip));
+            if (tips != null) tips.SetToolTip(_overview, L.T("Klick auf eine verknüpfte Schnellzone zeigt ihre Zone im Layout."));
             _canvas = new LayoutCanvas(this, _sc);
             _canvas.Bounds = new Rectangle(pad, y, _overview.Left - S(16) - pad, canvasH);
             card.Controls.Add(_canvas);
-            _empty = MakeText(card, Ui.Get(TextId.LayoutNone), _canvas.Bounds);
+            _empty = MakeText(card, L.T("Noch kein Layout. Mit „Neu“ eines anlegen."), _canvas.Bounds);
             _empty.TextAlign = ContentAlignment.MiddleCenter;
             _empty.Tag = "sub";
             y = _canvas.Bottom + S(8);
@@ -95,9 +95,9 @@ namespace WindowGrid
             y += S(22) + S(8);
 
             int x = pad;
-            _splitCol = MakeButton(card, Ui.Get(TextId.LayoutSplitColumn), Rectangle.Empty);
-            _splitRow = MakeButton(card, Ui.Get(TextId.LayoutSplitRow), Rectangle.Empty);
-            _remove = MakeButton(card, Ui.Get(TextId.LayoutRemoveZone), Rectangle.Empty);
+            _splitCol = MakeButton(card, L.T("Spalte teilen"), Rectangle.Empty);
+            _splitRow = MakeButton(card, L.T("Zeile teilen"), Rectangle.Empty);
+            _remove = MakeButton(card, L.T("Zone entfernen"), Rectangle.Empty);
             foreach (ModernButton b in new[] { _splitCol, _splitRow, _remove })
             {
                 int bw = Math.Max(S(110), TextRenderer.MeasureText(b.Text, font).Width + S(32));
@@ -112,8 +112,8 @@ namespace WindowGrid
             _quick.HasDropDown = true;
             _quick.AccessibleRole = AccessibleRole.ButtonDropDown;
             _quick.Click += delegate { ShowQuickMenu(); };
-            int w3 = TextRenderer.MeasureText(Ui.Get(TextId.LayoutQuickZone), font).Width + S(12);
-            MakeText(card, Ui.Get(TextId.LayoutQuickZone), new Rectangle(_quick.Left - w3, y, w3, S(32)));
+            int w3 = TextRenderer.MeasureText(L.T("Schnellzone"), font).Width + S(12);
+            MakeText(card, L.T("Schnellzone"), new Rectangle(_quick.Left - w3, y, w3, S(32)));
 
             _canvas.SelectionChanged += delegate { UpdateControls(); };
             _canvas.LayoutChanged += delegate { UpdateControls(); };
@@ -198,7 +198,7 @@ namespace WindowGrid
         {
             ZoneLayout l = Current;
             bool has = l != null;
-            _pick.Text = has ? l.DisplayName : Ui.Get(TextId.LayoutQuickZoneNone);
+            _pick.Text = has ? l.DisplayName : L.T("Keine");
             _pick.Enabled = _edit.Layouts.Count > 0;
             _delete.Enabled = has;
             _new.Enabled = _edit.Layouts.Count < ZoneLayout.MaxLayouts;
@@ -213,12 +213,12 @@ namespace WindowGrid
             {
                 int left, top, right, bottom;
                 l.ZoneBounds(zone, out left, out top, out right, out bottom);
-                _info.Text = Ui.Get(TextId.LayoutZoneInfo, zone + 1, left, top, right, bottom);
+                _info.Text = L.F("Zone {0}: links {1} %, oben {2} %, rechts {3} %, unten {4} %", zone + 1, left, top, right, bottom);
             }
             else _info.Text = "";
             _quick.Enabled = sel;
             string linked = sel ? LinkedText(zone) : "";
-            _quick.Text = linked.Length > 0 ? linked : Ui.Get(TextId.LayoutQuickZoneNone);
+            _quick.Text = linked.Length > 0 ? linked : L.T("Keine");
             _splitCol.Enabled = sel && l.ColumnCount < ZoneLayout.MaxColumns && l.Cols[c + 1] - l.Cols[c] >= 2 * ZoneLayout.MinSize;
             _splitRow.Enabled = sel && l.Rows[c].Count - 1 < ZoneLayout.MaxRows && l.Rows[c][r + 1] - l.Rows[c][r] >= 2 * ZoneLayout.MinSize;
             _remove.Enabled = sel && l.ZoneCount > 1;
@@ -231,7 +231,7 @@ namespace WindowGrid
             if (_loading || Current == null) return;
             string name = _name.Text.Trim().Replace("|", "/");
             if (name == Current.DisplayName) return; // Standardname in der eingestellten Sprache: deutschen Schlüssel behalten
-            Current.Name = name.Length > 0 ? name : Ui.Get(TextId.LayoutDefaultName, _current + 1);
+            Current.Name = name.Length > 0 ? name : L.F("Layout {0}", _current + 1);
             _pick.Text = Current.DisplayName;
             _overview.Invalidate();
         }
@@ -301,7 +301,7 @@ namespace WindowGrid
             if (Current == null || zone < 0) return;
             ContextMenuStrip menu = CreateMenu(_quick);
             bool none = LinkedText(zone).Length == 0;
-            GlyphMenuItem current = MenuItem(menu, Ui.Get(TextId.LayoutQuickZoneNone), none, delegate { Unlink(zone); });
+            GlyphMenuItem current = MenuItem(menu, L.T("Keine"), none, delegate { Unlink(zone); });
             if (!none) current = null;
             for (int i = 0; i < 9 && i < _edit.Zones.Length; i++)
             {
@@ -371,7 +371,7 @@ namespace WindowGrid
         private void NewLayout()
         {
             if (_edit.Layouts.Count >= ZoneLayout.MaxLayouts) return;
-            _edit.Layouts.Add(ZoneLayout.Create(Ui.Get(TextId.LayoutDefaultName, _edit.Layouts.Count + 1), 0, 50, 100));
+            _edit.Layouts.Add(ZoneLayout.Create(L.F("Layout {0}", _edit.Layouts.Count + 1), 0, 50, 100));
             ShowLayout(_edit.Layouts.Count - 1);
             _name.Focus();
         }
@@ -379,7 +379,7 @@ namespace WindowGrid
         private void DeleteLayout()
         {
             if (Current == null) return;
-            if (MessageBox.Show(_canvas.FindForm(), Ui.Get(TextId.LayoutDeleteConfirm, Current.DisplayName), AppInfo.Name, MessageBoxButtons.YesNo,
+            if (MessageBox.Show(_canvas.FindForm(), L.F("Layout „{0}“ löschen?\n\nVerknüpfte Schnellzonen behalten ihre aktuellen Werte.", Current.DisplayName), AppInfo.Name, MessageBoxButtons.YesNo,
                     MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return;
             foreach (QuickZone z in _edit.Zones)
             {
@@ -513,7 +513,7 @@ namespace WindowGrid
             using (Font nr = Theme.UiFont(12.5f * _sc, FontStyle.Bold))
             using (Font small = Theme.UiFont(11f * _sc, FontStyle.Regular))
             {
-                TextRenderer.DrawText(g, Ui.Get(TextId.QuickZones), head, new Rectangle(pad, 0, Width - pad, HeaderH), p.Text,
+                TextRenderer.DrawText(g, L.T("Schnellzonen"), head, new Rectangle(pad, 0, Width - pad, HeaderH), p.Text,
                     TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
                 int nrW = (int)(20 * _sc);
                 for (int i = 0; i < 9 && i < edit.Zones.Length; i++)
@@ -535,8 +535,8 @@ namespace WindowGrid
                     TextRenderer.DrawText(g, z.DisplayName(i), name, new Rectangle(pad + nrW, top, Width - pad * 2 - nrW, line), p.Text,
                         TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
                     string from = linked
-                        ? Ui.Get(TextId.LayoutOverviewLinked, edit.Layouts[z.LinkLayout].DisplayName, z.LinkZone + 1)
-                        : Ui.Get(TextId.LayoutOverviewFree);
+                        ? L.F("{0}, Zone {1}", edit.Layouts[z.LinkLayout].DisplayName, z.LinkZone + 1)
+                        : L.T("eigene Werte");
                     TextRenderer.DrawText(g, from, small, new Rectangle(pad + nrW, top + line, Width - pad * 2 - nrW, small.Height + 2),
                         linked ? p.SubText : Theme.Blend(BackColor, p.SubText, 0.7f), TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
                 }

@@ -220,6 +220,9 @@ Changes on all pages only take effect after "Save" at the bottom right – nothi
 is lost when switching pages.
 Number fields: change them with − and +, the mouse wheel or the arrow keys – or type
 the number directly. Enter, Tab or a click elsewhere applies it, Esc discards it.
+The window can be dragged larger and maximized; the pages then get taller and lists
+(e.g. Exceptions) show more entries. Size, "maximized" and the screen are remembered;
+the window opens centered on the screen it was last on.
 
 - Columns / Rows    : grid size (1 to 100)
 - Gap               : space between the windows and to the screen edge (px)
@@ -231,15 +234,17 @@ the number directly. Enter, Tab or a click elsewhere applies it, Esc discards it
 - Color             : Windows accent color or a custom color
 - Free cells        : show/hide the measuring lines to the screen edge
 - General           : cards "General" (language, Windows snap layouts),
-                      "Startup and background" (Start with Windows) and "Updates"
-                      (Check automatically, Update automatically)
+                      "Startup and background" (Start with Windows), "Updates"
+                      (Check automatically, Update automatically) and "Window"
+                      (Restore default size)
 - Start with Windows (entry under HKCU\...\Run). The switch in the tray menu takes
                       effect immediately; "Save" only overrides it if it was
                       switched on the page.
 - Language          : Automatic (from the Windows display language: German on a
                       German Windows, Slovak on a Slovak one, otherwise English),
                       Deutsch, English or Slovenčina. Takes effect right after
-                      "Save". The manual opens in German (Anleitung.txt) or in
+                      "Save". More languages are added when someone contributes
+                      them; a text missing there appears in English. The manual opens in German (Anleitung.txt) or in
                       English (Manual.txt). The error log stays in German.
 - Windows snap layouts: opens the Windows setting to turn off the snap layouts
 - Tools -> Export/Import settings: writes the settings to a file or reads them

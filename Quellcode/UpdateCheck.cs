@@ -28,12 +28,13 @@ namespace WindowGrid
         public string Version, PageUrl, ZipUrl;
         /// <summary>SHA-256 des ZIP aus dem signierten Manifest (Großbuchstaben); ohne gültige Signatur bleibt ZipUrl leer.</summary>
         public string Sha256;
-        /// <summary>Kurzmeldung, warum das Update nicht installiert wird (z. B. „Nicht signiert.“), sonst null.</summary>
-        public TextId? Problem;
+        /// <summary>Kurzmeldung auf Deutsch, warum das Update nicht installiert wird (z. B. „Nicht signiert.“), sonst
+        /// null; angezeigt über L.T(Problem).</summary>
+        public string Problem;
         /// <summary>Ausführlicher Text zu <see cref="Problem"/> (für „Details“, immer deutsch).</summary>
         public string ProblemDetail;
 
-        public void SetProblem(TextId problem, string detail)
+        public void SetProblem(string problem, string detail)
         {
             Problem = problem;
             ProblemDetail = detail;
@@ -64,7 +65,7 @@ namespace WindowGrid
         /// <summary>Fehler der letzten Prüfung von Hand (null = kein Fehler).</summary>
         private static string _error;
         private static string _errorMore; // technischer Originaltext zum Fehler (für „Details“), kann fehlen
-        private static UiLanguage _errorLanguage;
+        private static L.Language _errorLanguage;
 
         /// <summary>Fehler beim automatischen Aktualisieren (Originaltext für „Details“); null = keiner.</summary>
         private static string _installError;
@@ -110,10 +111,10 @@ namespace WindowGrid
                 if (http != null && http.StatusCode == HttpStatusCode.NotFound) throw new Exception(NoRelease);
                 // kurze Meldung für das Info-Fenster: Vor dem Knopf ist Platz für etwa 29 Zeichen, mit „Details“
                 // dahinter für etwa 20. Der Originaltext steht hinter „Details“.
-                string brief = Ui.Get(TextId.NotReachable);
-                if (http != null && (int)http.StatusCode == 403) brief = Ui.Get(TextId.TooManyRequests);
-                else if (ex.Status == WebExceptionStatus.NameResolutionFailure || ex.Status == WebExceptionStatus.ConnectFailure) brief = Ui.Get(TextId.NoConnection);
-                else if (ex.Status == WebExceptionStatus.Timeout) brief = Ui.Get(TextId.NoResponse);
+                string brief = L.T("Nicht erreichbar.");
+                if (http != null && (int)http.StatusCode == 403) brief = L.T("Zu viele Anfragen.");
+                else if (ex.Status == WebExceptionStatus.NameResolutionFailure || ex.Status == WebExceptionStatus.ConnectFailure) brief = L.T("Keine Verbindung.");
+                else if (ex.Status == WebExceptionStatus.Timeout) brief = L.T("Keine Antwort.");
                 Exception shown = new Exception(brief);
                 shown.Data["Detail"] = ex.Message;
                 throw shown;
@@ -124,13 +125,13 @@ namespace WindowGrid
             Dictionary<string, object> obj;
             try { obj = MiniJson.Parse(json) as Dictionary<string, object>; }
             catch { obj = null; }
-            if (obj == null) throw new Exception(Ui.Get(TextId.UnreadableResponse));
+            if (obj == null) throw new Exception(L.T("Antwort unlesbar."));
             ReleaseInfo info = new ReleaseInfo();
             info.PageUrl = ReleasesPage;
             string tag = (MiniJson.Text(obj, "tag_name") ?? "").Trim();
             if (tag.StartsWith("v", StringComparison.OrdinalIgnoreCase)) tag = tag.Substring(1);
             Version parsed;
-            if (tag.Length == 0 || !Version.TryParse(tag, out parsed)) throw new Exception(Ui.Get(TextId.UnreadableResponse));
+            if (tag.Length == 0 || !Version.TryParse(tag, out parsed)) throw new Exception(L.T("Antwort unlesbar."));
             info.Version = tag;
             string page = MiniJson.Text(obj, "html_url");
             if (page != null && page.StartsWith("https://github.com/" + Repository + "/releases/", StringComparison.OrdinalIgnoreCase))
@@ -166,21 +167,21 @@ namespace WindowGrid
             // kann ohne den privaten Schlüssel keine passende Signatur erzeugen.
             if (manifestUrl == null)
             {
-                info.SetProblem(TextId.Unsigned, string.Format(Ui.German(TextId.MissingSignature), wantedManifest));
+                info.SetProblem("Nicht signiert.", string.Format("Im Release fehlt die Signatur ({0}). WindowGrid installiert nur signierte Updates.", wantedManifest));
                 return info;
             }
             byte[] manifest;
             try { manifest = DownloadSmall(manifestUrl, 8192); }
             catch (Exception ex)
             {
-                info.SetProblem(TextId.UnreadableSignature, Ui.German(TextId.SignatureDownloadFailed) + ex.Message);
+                info.SetProblem("Signatur nicht lesbar.", "Die Signatur konnte nicht geladen werden: " + ex.Message);
                 return info;
             }
             string sha, detail;
             string problem = CheckManifest(manifest, info.Version, out sha, out detail);
             if (problem != null)
             {
-                info.SetProblem(TextId.InvalidSignature, detail);
+                info.SetProblem("Signatur ungültig.", detail);
                 return info;
             }
             info.ZipUrl = zipUrl;
@@ -220,40 +221,40 @@ namespace WindowGrid
         /// <summary>Stand für das Info-Fenster: Symbol, Überschrift und zweite Zeile (Vorlage: Wake on LAN).</summary>
         public static UpdateStatus Status(Settings s)
         {
-            if (Demo.Active) return new UpdateStatus(UpdateKind.Current, Ui.Get(TextId.UpToDate), Ui.Get(TextId.LastChecked, Ui.Date(DateTime.Today)));
+            if (Demo.Active) return new UpdateStatus(UpdateKind.Current, L.T("Aktuell"), L.F("Zuletzt geprüft {0}", L.Date(DateTime.Today)));
             DateTime last = LastCheck(s);
-            string lastText = last == DateTime.MinValue ? "" : Ui.Get(TextId.LastChecked, Ui.Date(last.ToLocalTime()));
+            string lastText = last == DateTime.MinValue ? "" : L.F("Zuletzt geprüft {0}", L.Date(last.ToLocalTime()));
             if (Available != null)
             {
                 if (_installError != null)
                 {
                     // automatisches Aktualisieren ist gescheitert: Kurzmeldung mit „Details“ statt der letzten Prüfung
-                    UpdateStatus broken = new UpdateStatus(UpdateKind.Available, Ui.Get(TextId.VersionAvailable, AppInfo.ShortVersion(Available.Version)), Ui.Get(TextId.UpdateFailed));
+                    UpdateStatus broken = new UpdateStatus(UpdateKind.Available, L.F("Version {0} verfügbar", AppInfo.ShortVersion(Available.Version)), L.T("Update fehlgeschlagen."));
                     broken.More = _installError;
                     return broken;
                 }
                 if (Available.Problem != null)
                 {
                     // neue Version da, aber nicht (gültig) signiert: wird nicht installiert
-                    UpdateStatus unsigned = new UpdateStatus(UpdateKind.Available, Ui.Get(TextId.VersionAvailable, AppInfo.ShortVersion(Available.Version)), Ui.Get(Available.Problem.Value));
+                    UpdateStatus unsigned = new UpdateStatus(UpdateKind.Available, L.F("Version {0} verfügbar", AppInfo.ShortVersion(Available.Version)), L.T(Available.Problem));
                     unsigned.More = Available.ProblemDetail;
                     return unsigned;
                 }
                 if (string.IsNullOrEmpty(Available.ZipUrl))
-                    return new UpdateStatus(UpdateKind.Available, Ui.Get(TextId.VersionAvailable, AppInfo.ShortVersion(Available.Version)), Ui.Get(TextId.NoMatchingZip)); // Knopf: Release-Seite
-                return new UpdateStatus(UpdateKind.Available, Ui.Get(TextId.VersionAvailable, AppInfo.ShortVersion(Available.Version)), lastText);
+                    return new UpdateStatus(UpdateKind.Available, L.F("Version {0} verfügbar", AppInfo.ShortVersion(Available.Version)), L.T("Keine passende ZIP-Datei.")); // Knopf: Release-Seite
+                return new UpdateStatus(UpdateKind.Available, L.F("Version {0} verfügbar", AppInfo.ShortVersion(Available.Version)), lastText);
             }
             // noch nichts Fertiges veröffentlicht: neutral melden, das ist kein Fehler
-            if (_error == NoRelease) return new UpdateStatus(UpdateKind.Unknown, Ui.Get(TextId.PrereleasesOnly), Ui.Get(TextId.NoStableRelease)); // beide Zeilen kurz: wenig Platz
+            if (_error == NoRelease) return new UpdateStatus(UpdateKind.Unknown, L.T("Nur Vorabversionen"), L.T("Noch keine fertige Version.")); // beide Zeilen kurz: wenig Platz
             if (_error != null)
             {
-                bool showDetail = _errorLanguage == Ui.Language;
-                UpdateStatus failed = new UpdateStatus(UpdateKind.Failed, Ui.Get(TextId.CheckFailed), showDetail ? _error : "");
+                bool showDetail = _errorLanguage == L.Current;
+                UpdateStatus failed = new UpdateStatus(UpdateKind.Failed, L.T("Prüfung nicht möglich"), showDetail ? _error : "");
                 failed.More = _errorMore; // Details bleiben deutsch bzw. Originaltext
                 return failed;
             }
-            if (last == DateTime.MinValue) return new UpdateStatus(UpdateKind.Unknown, Ui.Get(TextId.NotChecked), "");
-            return new UpdateStatus(UpdateKind.Current, Ui.Get(TextId.UpToDate), lastText);
+            if (last == DateTime.MinValue) return new UpdateStatus(UpdateKind.Unknown, L.T("Noch nicht geprüft"), "");
+            return new UpdateStatus(UpdateKind.Current, L.T("Aktuell"), lastText);
         }
 
         /// <summary>Name des ZIP im Release (wie ihn der Workflow anlegt).</summary>
@@ -287,10 +288,10 @@ namespace WindowGrid
         {
             sha = null;
             detail = null;
-            string invalid = Ui.German(TextId.InvalidSignature);
+            string invalid = "Signatur ungültig.";
             byte[] marker = Encoding.ASCII.GetBytes("\nSignatur=");
             int at = IndexOf(data, marker);
-            if (at < 0) { detail = Ui.German(TextId.MissingSignatureLine); return invalid; }
+            if (at < 0) { detail = "Im Manifest fehlt die Zeile „Signatur=“."; return invalid; }
             byte[] signed = new byte[at + 1];
             Array.Copy(data, signed, signed.Length);
             byte[] signature;
@@ -299,13 +300,13 @@ namespace WindowGrid
                 string text = Encoding.ASCII.GetString(data, at + marker.Length, data.Length - at - marker.Length).Trim();
                 signature = Convert.FromBase64String(text);
             }
-            catch { detail = Ui.German(TextId.InvalidSignatureEncoding); return invalid; }
+            catch { detail = "Die Signatur im Manifest ist nicht lesbar."; return invalid; }
             string[] lines;
             try { lines = new UTF8Encoding(false, true).GetString(signed).Split('\n'); }
-            catch { detail = Ui.German(TextId.InvalidManifestEncoding); return invalid; }
+            catch { detail = "Das Manifest ist kein gültiger UTF-8-Text."; return invalid; }
             if (lines.Length != ManifestKeys.Length + 1 || lines[ManifestKeys.Length].Length != 0)
             {
-                detail = Ui.German(TextId.InvalidManifestStructure);
+                detail = "Das Manifest hat nicht den erwarteten Aufbau.";
                 return invalid;
             }
             Dictionary<string, string> values = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -313,14 +314,14 @@ namespace WindowGrid
             {
                 if (!lines[i].StartsWith(ManifestKeys[i] + "=", StringComparison.Ordinal))
                 {
-                    detail = Ui.German(TextId.InvalidManifestField) + ManifestKeys[i] + ".";
+                    detail = "Im Manifest fehlt oder steht falsch: " + ManifestKeys[i] + ".";
                     return invalid;
                 }
                 values[ManifestKeys[i]] = lines[i].Substring(ManifestKeys[i].Length + 1);
             }
             string keyName = values["Schluessel"];
             string keyXml = keyName == "Haupt" ? MainKey : keyName == "Reserve" ? ReserveKey : null;
-            if (keyXml == null) { detail = Ui.German(TextId.UnknownSigningKey) + keyName; return invalid; }
+            if (keyXml == null) { detail = "Unbekannter Schlüssel im Manifest: " + keyName; return invalid; }
             bool ok;
             try
             {
@@ -332,20 +333,20 @@ namespace WindowGrid
                     ok = rsa.VerifyData(signed, "SHA256", signature);
                 }
             }
-            catch (Exception ex) { detail = Ui.German(TextId.SignatureVerificationFailed) + ex.Message; return invalid; }
+            catch (Exception ex) { detail = "Die Signatur konnte nicht geprüft werden: " + ex.Message; return invalid; }
             if (!ok)
             {
-                detail = string.Format(Ui.German(TextId.SignatureMismatch), Ui.German(keyName == "Haupt" ? TextId.PrimaryKey : TextId.BackupKey));
+                detail = string.Format("Die Signatur passt nicht zum {0}schlüssel von WindowGrid. Das Release wurde nicht vom Herausgeber signiert oder nachträglich verändert.", keyName == "Haupt" ? "Haupt" : "Reserve");
                 return invalid;
             }
             // gültig signiert: Inhalt muss genau zu diesem Programm und dieser Version passen
-            if (values["Programm"] != "WindowGrid") { detail = string.Format(Ui.German(TextId.ManifestProgram), values["Programm"]); return invalid; }
-            if (values["Version"] != version) { detail = string.Format(Ui.German(TextId.ManifestVersion), values["Version"], version); return invalid; }
-            if (values["Datei"] != AssetName(version)) { detail = string.Format(Ui.German(TextId.ManifestFile), values["Datei"]); return invalid; }
+            if (values["Programm"] != "WindowGrid") { detail = string.Format("Das Manifest gehört zu „{0}“, nicht zu WindowGrid.", values["Programm"]); return invalid; }
+            if (values["Version"] != version) { detail = string.Format("Das Manifest nennt Version {0}, das Release {1}.", values["Version"], version); return invalid; }
+            if (values["Datei"] != AssetName(version)) { detail = string.Format("Das Manifest nennt die Datei „{0}“.", values["Datei"]); return invalid; }
             bool shaOk;
             try { shaOk = Regex.IsMatch(values["SHA256"], "^[0-9a-f]{64}$", RegexOptions.None, RxTimeout); }
             catch (RegexMatchTimeoutException) { shaOk = false; } // nicht eindeutig prüfbar = ungültig
-            if (!shaOk) { detail = Ui.German(TextId.BadManifestChecksum); return invalid; }
+            if (!shaOk) { detail = "Die Prüfsumme im Manifest ist ungültig."; return invalid; }
             sha = values["SHA256"].ToUpperInvariant();
             return null;
         }
@@ -374,7 +375,7 @@ namespace WindowGrid
                 while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
                 {
                     ms.Write(buffer, 0, n);
-                    if (ms.Length > max) throw new Exception(Ui.Get(TextId.ResponseTooLarge));
+                    if (ms.Length > max) throw new Exception(L.T("Antwort zu groß."));
                 }
                 return ms.ToArray();
             }
@@ -392,7 +393,7 @@ namespace WindowGrid
             {
                 using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
                 {
-                    if (response.ContentLength > max) throw new Exception(Ui.Get(TextId.UpdateLargerThanExpected));
+                    if (response.ContentLength > max) throw new Exception(L.T("Das Update ist größer als erwartet."));
                     using (Stream stream = response.GetResponseStream())
                     using (FileStream fs = new FileStream(file, FileMode.CreateNew, FileAccess.Write))
                     {
@@ -402,7 +403,7 @@ namespace WindowGrid
                         while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
                         {
                             total += n;
-                            if (total > max) throw new Exception(Ui.Get(TextId.UpdateLargerThanExpected));
+                            if (total > max) throw new Exception(L.T("Das Update ist größer als erwartet."));
                             fs.Write(buffer, 0, n);
                         }
                     }
@@ -431,7 +432,7 @@ namespace WindowGrid
                 while ((n = stream.Read(buffer, 0, buffer.Length)) > 0)
                 {
                     ms.Write(buffer, 0, n);
-                    if (ms.Length > max) throw new Exception(Ui.Get(TextId.FileTooLarge));
+                    if (ms.Length > max) throw new Exception(L.T("Die Datei ist zu groß."));
                 }
                 return ms.ToArray();
             }
@@ -454,7 +455,7 @@ namespace WindowGrid
             if (Demo.Active) { if (done != null) done(Status(s)); return; }
             ThreadPool.QueueUserWorkItem(delegate
             {
-                UiLanguage language = Ui.Language;
+                L.Language language = L.Current;
                 ReleaseInfo release = null;
                 string error = null, more = null;
                 try { release = GetLatest(); }
@@ -515,7 +516,7 @@ namespace WindowGrid
         public static string InstallBlocker()
         {
             if (InProjectFolder)
-                return Ui.Get(TextId.ProjectFolderUpdate);
+                return L.T("Im Projektordner (mit Erstellen.bat) wird nicht automatisch aktualisiert – dort entsteht die EXE beim Erstellen.");
             // mit Administratorrechten nur aktualisieren, wenn es auf diesem System keine normalen Rechte gibt (dann über
             // den geschützten Arbeitsordner unter ProgramData); sonst mit normalen Rechten neu starten (RestartUnelevated)
             if (Autostart.IsElevated && !AlwaysElevated) return ShellIsOtherUser ? OtherUserText : ElevatedText;
@@ -530,9 +531,9 @@ namespace WindowGrid
 
         private static string LocalizeBlocker(string blocker)
         {
-            if (blocker == PendingText) return Ui.Get(TextId.PendingUpdate);
-            if (blocker == ElevatedText) return Ui.Get(TextId.UpdateRequiresStandardUser);
-            if (blocker == OtherUserText) return Ui.Get(TextId.WindowsAccountMismatch);
+            if (blocker == PendingText) return L.T("Das letzte Update wurde nicht abgeschlossen.");
+            if (blocker == ElevatedText) return L.T("WindowGrid läuft gerade mit Administratorrechten. Bitte WindowGrid normal starten und dann aktualisieren.");
+            if (blocker == OtherUserText) return L.T("WindowGrid läuft mit den Administratorrechten eines anderen Benutzerkontos als die Windows-Oberfläche. Bitte WindowGrid in diesem Benutzerkonto normal starten und dann aktualisieren.");
             return blocker;
         }
 
@@ -1154,7 +1155,7 @@ namespace WindowGrid
         {
             // nur ein Update zur Zeit: von Hand und automatisch teilen sich diese Sperre; sie bleibt nach dem Start
             // des Skripts gesetzt, weil sich WindowGrid danach beendet
-            if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0) throw new Exception(Ui.Get(TextId.UpdateAlreadyRunning));
+            if (Interlocked.CompareExchange(ref _busy, 1, 0) != 0) throw new Exception(L.T("Ein Update läuft bereits."));
             bool started = false;
             try
             {
@@ -1212,18 +1213,18 @@ namespace WindowGrid
         {
             if (release.Problem != null)
             {
-                Exception unsigned = new Exception(Ui.Get(release.Problem.Value));
+                Exception unsigned = new Exception(L.T(release.Problem));
                 unsigned.Data["Detail"] = release.ProblemDetail;
                 throw unsigned;
             }
-            if (string.IsNullOrEmpty(release.ZipUrl) || string.IsNullOrEmpty(release.Sha256) || release.Manifest == null) throw new Exception(Ui.Get(TextId.NoZip));
+            if (string.IsNullOrEmpty(release.ZipUrl) || string.IsNullOrEmpty(release.Sha256) || release.Manifest == null) throw new Exception(L.T("Im Release ist keine passende ZIP-Datei angehängt."));
             string blocker = InstallBlocker();
             if (blocker != null) throw new Exception(LocalizeBlocker(blocker));
-            if (ScriptRunning()) throw new Exception(Ui.Get(TextId.UpdateAlreadyRunning));
+            if (ScriptRunning()) throw new Exception(L.T("Ein Update läuft bereits."));
             PrepareTls();
             Directory.CreateDirectory(Folder);
             // Aufräumen nur unter der Sperre des Installationsziels; ist sie belegt, läuft gerade ein Update
-            if (!WithTargetLock(CleanupLocked)) throw new Exception(Ui.Get(TextId.UpdateAlreadyRunning));
+            if (!WithTargetLock(CleanupLocked)) throw new Exception(L.T("Ein Update läuft bereits."));
             if (PendingRestore() != null) throw new Exception(LocalizeBlocker(PendingText));
             // eigener Arbeitsordner je Versuch; der Name beginnt mit der Zielkennung, damit die Sperrprüfung nur Ordner
             // dieses Installationsziels betrachtet
@@ -1235,21 +1236,21 @@ namespace WindowGrid
             long limit = MaxZip;
             if (release.ZipSize > 0)
             {
-                if (release.ZipSize > MaxZip) throw new Exception(Ui.Get(TextId.TooLargeToDownload));
+                if (release.ZipSize > MaxZip) throw new Exception(L.T("Das Update ist ungewöhnlich groß und wird nicht geladen."));
                 limit = release.ZipSize;
             }
             DownloadLimited(release.ZipUrl, zip, limit);
             if (release.ZipSize > 0 && new FileInfo(zip).Length != release.ZipSize)
             {
                 try { File.Delete(zip); } catch { }
-                throw new Exception(Ui.Get(TextId.IncompleteDownload));
+                throw new Exception(L.T("Download unvollständig."));
             }
             string hash = Sha256Of(zip);
             if (!string.Equals(hash, release.Sha256, StringComparison.OrdinalIgnoreCase))
             {
                 try { File.Delete(zip); } catch { }
-                Exception bad = new Exception(Ui.Get(TextId.DamagedDownload));
-                bad.Data["Detail"] = Ui.Get(TextId.DownloadChecksumMismatch, release.Sha256, hash);
+                Exception bad = new Exception(L.T("Download beschädigt."));
+                bad.Data["Detail"] = L.F("Die Prüfsumme (SHA-256) der heruntergeladenen Datei stimmt nicht mit dem signierten Manifest überein.\nErwartet: {0}\nErhalten: {1}", release.Sha256, hash);
                 throw bad;
             }
             string logFile = LogFor(attemptId);
@@ -1326,7 +1327,7 @@ namespace WindowGrid
             string releaseFile = ReleaseFileFor(attemptId), ackFile = AckFileFor(attemptId);
             foreach (string f in new string[] { startFile, readyFile, releaseFile, ackFile }) try { File.Delete(f); } catch { }
             bool restore = what != "Update";
-            string failed = Ui.Get(restore ? TextId.RestoreNotStarted : TextId.UpdateNotStarted);
+            string failed = restore ? L.T("Wiederherstellung nicht gestartet: Der Neustart konnte nicht vorbereitet werden. Es wurde nichts verändert.") : L.T("Update nicht gestartet: Der Neustart konnte nicht vorbereitet werden. Es wurde nichts verändert.");
             Process helper = StartRestartHelper(pid, attempt, exe, work, attemptId, startFile, readyFile, ackFile, helperLog, tray);
             DateTime until = DateTime.UtcNow.AddSeconds(20);
             while (!File.Exists(readyFile))
@@ -1346,7 +1347,7 @@ namespace WindowGrid
             catch (System.ComponentModel.Win32Exception ex)
             {
                 WriteStartFile(startFile, "ABBRUCH");
-                if (ex.NativeErrorCode == 1223) throw new Exception(Ui.Get(restore ? TextId.RestoreAdminDenied : TextId.UpdateAdminDenied));
+                if (ex.NativeErrorCode == 1223) throw new Exception(restore ? L.T("Wiederherstellung abgebrochen (Administratorrechte nicht erteilt).") : L.T("Update abgebrochen (Administratorrechte nicht erteilt)."));
                 throw;
             }
             catch { WriteStartFile(startFile, "ABBRUCH"); throw; }
@@ -1684,14 +1685,14 @@ namespace WindowGrid
             // Systemen ohne normale Rechte; dort nur geschützte Arbeitsordner unter ProgramData (Repair prüft das)
             if (Autostart.IsElevated && !AlwaysElevated)
             {
-                MessageBox.Show(owner, Ui.Get(TextId.UpdateRequiresStandardUser),
-                    Ui.Get(TextId.UpdateTitle), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(owner, L.T("WindowGrid läuft gerade mit Administratorrechten. Bitte WindowGrid normal starten und dann aktualisieren."),
+                    L.T("Update"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return false;
             }
             // erst unter der Sperre aufräumen, was nichts verändert hat; ist sie belegt, läuft gerade ein Update
             if (!WithTargetLock(CleanupLocked))
             {
-                MessageBox.Show(owner, Ui.Get(TextId.UpdateAlreadyRunning), Ui.Get(TextId.UpdateTitle), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(owner, L.T("Ein Update läuft bereits."), L.T("Update"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return false;
             }
             string dir = PendingRestore();
@@ -1700,19 +1701,19 @@ namespace WindowGrid
             if (ElevatedWithoutHash(dir))
             {
                 Log.Write("Update", "Wiederherstellung mit Administratorrechten abgelehnt: Sicherungen ohne Prüfsumme (Format 1.65/1.66).");
-                if (MessageBox.Show(owner, Ui.Get(TextId.LegacyBackupNoChecksum) + "\n\n" + Ui.Get(TextId.OpenDownloadPage),
-                    Ui.Get(TextId.UpdateTitle), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
+                if (MessageBox.Show(owner, L.T("Das nicht abgeschlossene Update stammt aus einer älteren Version, deren Sicherungen keine Prüfsumme haben. Mit Administratorrechten wird daraus nichts zurückgesetzt.\n\nBitte WindowGrid neu herunterladen (signiertes Paket von GitHub) und die Programmdatei ersetzen.") + "\n\n" + L.T("Download-Seite jetzt öffnen?"),
+                    L.T("Update"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
                     try { Process.Start(new ProcessStartInfo(ReleasesPage) { UseShellExecute = true }); } catch { }
                 return false;
             }
             if (MessageBox.Show(owner,
-                Ui.Get(TextId.PendingUpdate) + "\n\n" + Ui.Get(TextId.RestorePreviousVersion),
-                Ui.Get(TextId.UpdateTitle), MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return false;
+                L.T("Das letzte Update wurde nicht abgeschlossen.") + "\n\n" + L.T("WindowGrid stellt jetzt die vorherige Version wieder her und startet danach neu.\n\nJetzt wiederherstellen?"),
+                L.T("Update"), MessageBoxButtons.YesNo, MessageBoxIcon.Information) != DialogResult.Yes) return false;
             try { Repair(dir, tray); return true; }
             catch (Exception ex)
             {
                 Log.Write("Update", "Wiederherstellung nicht gestartet: " + ex.Message);
-                MessageBox.Show(owner, ex.Message, Ui.Get(TextId.UpdateTitle), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                MessageBox.Show(owner, ex.Message, L.T("Update"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 return false;
             }
         }
@@ -1749,21 +1750,21 @@ namespace WindowGrid
 
         private static void Repair(string dir, bool tray)
         {
-            if (InProjectFolder) throw new Exception(Ui.Get(TextId.ProjectFolderRestore));
+            if (InProjectFolder) throw new Exception(L.T("Im Projektordner wird nichts zurückgesetzt."));
             string data = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
             bool protectedDir = string.Equals(Path.GetDirectoryName(dir), data, StringComparison.OrdinalIgnoreCase);
             if (Autostart.IsElevated && !(AlwaysElevated && protectedDir))
                 throw new Exception(AlwaysElevated
-                    ? Ui.Get(TextId.CannotRestore)
-                    : Ui.Get(TextId.RunningAsAdministrator));
+                    ? L.T("Die vorherige Version lässt sich nicht automatisch wiederherstellen. Bitte WindowGrid neu herunterladen.")
+                    : L.T("WindowGrid läuft gerade mit Administratorrechten."));
             string exe = Application.ExecutablePath;
             bool writable = CanWrite(Path.GetDirectoryName(exe));
             // Sicherungen aus dem Temp-Ordner nie mit Administratorrechten zurückkopieren (jedes Programm des Benutzers
             // könnte sie verändert haben); dort hat das Update ohne Adminrechte gearbeitet, also reichen sie auch jetzt.
             if (!protectedDir && !writable)
-                throw new Exception(Ui.Get(TextId.CannotRestore));
+                throw new Exception(L.T("Die vorherige Version lässt sich nicht automatisch wiederherstellen. Bitte WindowGrid neu herunterladen."));
             bool elevated = protectedDir;
-            if (elevated && ElevatedWithoutHash(dir)) throw new Exception(Ui.Get(TextId.LegacyBackupNoChecksum));
+            if (elevated && ElevatedWithoutHash(dir)) throw new Exception(L.T("Das nicht abgeschlossene Update stammt aus einer älteren Version, deren Sicherungen keine Prüfsumme haben. Mit Administratorrechten wird daraus nichts zurückgesetzt.\n\nBitte WindowGrid neu herunterladen (signiertes Paket von GitHub) und die Programmdatei ersetzen."));
             string attemptId = Guid.NewGuid().ToString("N");
             int pid = Process.GetCurrentProcess().Id;
             StringBuilder vars = new StringBuilder();
@@ -1850,10 +1851,10 @@ namespace WindowGrid
             string system = Environment.GetFolderPath(Environment.SpecialFolder.System);
             string ps = Path.Combine(system, @"WindowsPowerShell\v1.0\powershell.exe");
             // nur der feste Systempfad, kein Suchen über PATH oder den aktuellen Ordner
-            if (!File.Exists(ps)) throw new Exception(Ui.Get(TextId.NoWindowsPowerShell));
+            if (!File.Exists(ps)) throw new Exception(L.T("Windows PowerShell wurde nicht gefunden."));
             string arguments = "-NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -EncodedCommand " +
                                Convert.ToBase64String(Encoding.Unicode.GetBytes(Compact(script)));
-            if (arguments.Length > 32000) throw new Exception(Ui.Get(TextId.UpdateScriptTooLong));
+            if (arguments.Length > 32000) throw new Exception(L.T("Das Update-Skript ist zu lang."));
             ProcessStartInfo start = new ProcessStartInfo(ps, arguments);
             start.UseShellExecute = true;
             start.WindowStyle = ProcessWindowStyle.Hidden;
@@ -1883,7 +1884,7 @@ namespace WindowGrid
                 sb.Append(c);
                 // PowerShell nimmt auch typografische einfache Anführungszeichen als Begrenzer: verdoppeln
                 if (c == '\'' || c == '\u2018' || c == '\u2019' || c == '\u201A' || c == '\u201B') sb.Append(c);
-                if (c == '\n' || c == '\r') throw new Exception(Ui.Get(TextId.InvalidUpdatePath));
+                if (c == '\n' || c == '\r') throw new Exception(L.T("Ungültiger Pfad für das Update."));
             }
             sb.Append("'\n");
         }
@@ -1898,7 +1899,7 @@ namespace WindowGrid
             if (release == null) return;
             if (Busy)
             {
-                MessageBox.Show(owner, Ui.Get(TextId.UpdateAlreadyRunning), Ui.Get(TextId.UpdateTitle), MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(owner, L.T("Ein Update läuft bereits."), L.T("Update"), MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             QuietCleanup();
@@ -1912,8 +1913,8 @@ namespace WindowGrid
             {
                 // nicht mit Administratorrechten aktualisieren, sondern mit normalen Rechten neu starten und dort installieren
                 if (MessageBox.Show(owner,
-                    Ui.Get(TextId.ConfirmUnelevatedUpdate, AppInfo.ShortVersion(release.Version)),
-                    Ui.Get(TextId.UpdateTitle), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                    L.F("WindowGrid läuft gerade mit Administratorrechten. Für das Update startet WindowGrid mit normalen Rechten neu und installiert dann Version {0}.\nDie Einstellungen bleiben erhalten.\n\nJetzt aktualisieren?", AppInfo.ShortVersion(release.Version)),
+                    L.T("Update"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
                 if (RestartUnelevated(owner == null, release))
                 {
                     if (ExitRequested != null) ExitRequested(null, EventArgs.Empty);
@@ -1925,17 +1926,17 @@ namespace WindowGrid
             {
                 string why = blocker;
                 if (why == null && release.Problem != null)
-                    why = Ui.Get(TextId.UpdateRefused) + Ui.Get(release.Problem.Value) +
+                    why = L.T("WindowGrid installiert dieses Update nicht: ") + L.T(release.Problem) +
                           (string.IsNullOrEmpty(release.ProblemDetail) ? "" : "\n\n" + release.ProblemDetail);
                 if (MessageBox.Show(owner,
-                    (LocalizeBlocker(why) ?? Ui.Get(TextId.NoZip)) + "\n\n" + Ui.Get(TextId.OpenGitHubReleasePage),
-                    Ui.Get(TextId.UpdateTitle), MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                    (LocalizeBlocker(why) ?? L.T("Im Release ist keine passende ZIP-Datei angehängt.")) + "\n\n" + L.T("Release-Seite auf GitHub öffnen?"),
+                    L.T("Update"), MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
                     OpenPage();
                 return;
             }
             if (MessageBox.Show(owner,
-                Ui.Get(TextId.ConfirmUpdate, AppInfo.ShortVersion(release.Version)),
-                Ui.Get(TextId.UpdateTitle), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
+                L.F("WindowGrid wird beendet, auf Version {0} aktualisiert und neu gestartet.\nDie Einstellungen bleiben erhalten.\n\nJetzt aktualisieren?", AppInfo.ShortVersion(release.Version)),
+                L.T("Update"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes) return;
 
             bool tray = owner == null; // ohne sichtbares Einstellungsfenster: nach dem Update nur im Infobereich
             if (busy != null) busy(true);
@@ -1956,7 +1957,7 @@ namespace WindowGrid
                         if (busy != null) busy(false);
                         if (error != null)
                         {
-                            MessageBox.Show(owner, error, Ui.Get(TextId.UpdateTitle), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                            MessageBox.Show(owner, error, L.T("Update"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
                             return;
                         }
                         if (ExitRequested != null) ExitRequested(null, EventArgs.Empty);

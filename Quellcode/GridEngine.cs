@@ -455,7 +455,7 @@ namespace WindowGrid
             {
                 _windowPicker = null;
                 picker.Dispose();
-                Log.Write(Ui.Get(TextId.PickWindow), ex);
+                Log.Write(L.T("Fenster auswählen"), ex);
             }
         }
 
@@ -730,7 +730,7 @@ namespace WindowGrid
                 if (dbl && _mode == Mode.Resize && !_settings.LastSelection.IsEmpty)
                 {
                     _lastResizeTick = long.MinValue / 2; // kein dritter Doppeldruck
-                    SetFixed(_settings.LastSelection, Ui.Get(TextId.LastSelection), 0);
+                    SetFixed(_settings.LastSelection, L.T("Letzte Auswahl"), 0);
                     return;
                 }
             }
@@ -795,7 +795,7 @@ namespace WindowGrid
             {
                 t = FracToRect(_fixedFrac);
                 hint = _fixedLabel;
-                line2 = _fixedZone > 0 ? Ui.Get(TextId.PressZoneAgain, _fixedZone) : Ui.Get(TextId.ReleaseToApply);
+                line2 = _fixedZone > 0 ? L.F("Ziffer {0} nochmal = aus", _fixedZone) : L.T("Loslassen = übernehmen");
             }
             else if (_mode == Mode.Resize)
             {
@@ -810,12 +810,12 @@ namespace WindowGrid
                     _sel = Rectangle.FromLTRB(Math.Min(_anchorC, c), Math.Min(_anchorR, r), Math.Max(_anchorC, c) + 1, Math.Max(_anchorR, r) + 1);
                 t = _geo.Selection(_sel.Left, _sel.Top, _sel.Right - 1, _sel.Bottom - 1);
                 if (_centered) t = CenterInGrid(t.Size);
-                hint = _centered ? Ui.Get(TextId.ResizeCentered) : (_kbActive ? Ui.Get(TextId.ResizeKeyboard) : Ui.Get(TextId.Resize));
-                line2 = Ui.Get(_sel.Width * _sel.Height == 1 ? TextId.OneCell : TextId.MultipleCells, _sel.Width, _sel.Height);
+                hint = _centered ? L.T("Größe anpassen · zentriert") : (_kbActive ? L.T("Größe anpassen · Tastatur") : L.T("Größe anpassen"));
+                line2 = L.F(_sel.Width * _sel.Height == 1 ? "{0} × {1} Feld" : "{0} × {1} Felder", _sel.Width, _sel.Height);
                 if (_anchorFollow && !_kbActive && !_centered)
                 {
-                    hint = Ui.Get(TextId.ChooseStartCell);
-                    line2 = Ui.Get(TextId.ReleaseStartCell, KeyNames.Get(_settings.ResizeKey));
+                    hint = L.T("Startfeld wählen");
+                    line2 = L.F("{0} loslassen = Startfeld", KeyNames.Get(_settings.ResizeKey));
                 }
             }
             else
@@ -828,8 +828,8 @@ namespace WindowGrid
                     if (_centered) t = CenterInGrid(t.Size);
                     _moveTarget = t;
                 }
-                hint = _centered ? Ui.Get(TextId.MoveCentered) : (_kbActive ? Ui.Get(TextId.MoveKeyboard) : Ui.Get(TextId.Move));
-                line2 = Ui.Get(TextId.Position, t.X - _geo.WorkArea.X, t.Y - _geo.WorkArea.Y);
+                hint = _centered ? L.T("Verschieben · zentriert") : (_kbActive ? L.T("Verschieben · Tastatur") : L.T("Verschieben"));
+                line2 = L.F("Position {0}, {1}", t.X - _geo.WorkArea.X, t.Y - _geo.WorkArea.Y);
             }
             if (_hintFlash != null) hint = _hintFlash;
 
@@ -838,9 +838,9 @@ namespace WindowGrid
             _lastHint = hint;
 
             string line1 = _target.Width + " × " + _target.Height;
-            string sub = Ui.Get(TextId.OverlayHints, _geo.Columns, _geo.Rows);
-            if (_settings.CenterEnabled) sub += "  ·  " + Ui.Get(TextId.OverlayCenter, KeyNames.Get(_settings.CenterKey));
-            sub += "  ·  " + Ui.Get(TextId.OverlayEscape);
+            string sub = L.F("Raster {0} × {1}  ·  Mausrad feiner/gröber  ·  1–9 Schnellzonen  ·  Pfeile", _geo.Columns, _geo.Rows);
+            if (_settings.CenterEnabled) sub += "  ·  " + L.F("{0} zentrieren", KeyNames.Get(_settings.CenterKey));
+            sub += "  ·  " + L.T("Esc aus");
             _overlay.Render(_target, hint, sub, line1, line2, _settings.ShowMargins ? _geo.Margins(_target) : null);
         }
 
@@ -885,7 +885,7 @@ namespace WindowGrid
                 return;
             }
             if (!z.IsValid) return;
-            SetFixed(z.Frac, Ui.Get(TextId.QuickZone, n) + (string.IsNullOrEmpty(z.Name) ? "" : " · " + z.DisplayName(n - 1)), n);
+            SetFixed(z.Frac, L.F("Schnellzone {0}", n) + (string.IsNullOrEmpty(z.Name) ? "" : " · " + z.DisplayName(n - 1)), n);
         }
 
         /// <summary>Umschalt+Ziffer: aktuelle Auswahl als Schnellzone speichern.</summary>
@@ -899,9 +899,9 @@ namespace WindowGrid
             QuickZone z = _settings.Zones[n - 1];
             z.Left = l; z.Top = t; z.Right = r; z.Bottom = b;
             z.LinkLayout = z.LinkZone = -1; // eigene Auswahl ersetzt eine Verknüpfung mit einem Layout (ab 1.101)
-            z.Name = Ui.Get(TextId.CustomZone, n);
+            z.Name = L.F("Eigene Zone {0}", n);
             try { _settings.Save(); } catch { }
-            Flash(Ui.Get(TextId.QuickZoneSaved, n));
+            Flash(L.F("Als Schnellzone {0} gespeichert", n));
         }
 
         private void Flash(string text)

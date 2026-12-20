@@ -33,7 +33,7 @@ Fenster beim Ziehen per Raster anordnen – ein moderner Nachbau der bekannten W
 - **Feinjustieren mit den Pfeiltasten**
 - **Letzte Auswahl wiederholen:** Leertaste zweimal schnell drücken
 - **Alle Tasten frei belegbar**
-- **Sprachen:** Deutsch, Englisch und Slowakisch – automatisch nach der Windows-Anzeigesprache oder fest eingestellt
+- **Sprachen:** Deutsch, Englisch und Slowakisch – automatisch nach der Windows-Anzeigesprache oder fest eingestellt; weitere Sprachen, wenn jemand sie beisteuert
 - Funktioniert mit **mehreren Monitoren** und **unterschiedlicher Skalierung je Monitor**
 - **Tray-Symbol** mit Menü im Windows-11-Stil, Hell/Dunkel und Windows-Akzentfarbe
 - **Autostart** ohne Administratorrechte; zieht man ein Fenster eines Programms mit Adminrechten, bietet WindowGrid jedes Mal an, mit Adminrechten neu zu starten, alternativ über „Mit Administratorrechten neu starten“ im Tray-Menü

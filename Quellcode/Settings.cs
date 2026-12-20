@@ -35,7 +35,7 @@ namespace WindowGrid
         {
             get
             {
-                bool german = Ui.Language == UiLanguage.DE;
+                bool german = L.German;
                 string path = Path.Combine(ExeDirectory, german ? ManualGerman : ManualEnglish);
                 if (File.Exists(path)) return path;
                 string other = Path.Combine(ExeDirectory, german ? ManualEnglish : ManualGerman);
@@ -98,8 +98,15 @@ namespace WindowGrid
         public RectangleF LastSelection = RectangleF.Empty; // in % des Arbeitsbereichs
         public bool Paused = false;
         public bool FirstRun = true;
-        public UiLanguage Language = UiLanguage.Auto;
+        public string Language = L.AutoSetting;
         public bool NavPinned = true;   // Navigation im Einstellungsfenster angepinnt (ausgeklappt)
+        // Einstellungsfenster (ab 1.104 veränderbar, Regel „Veränderbare Fenster“ und „Fenstergröße und -position“):
+        // zusätzliche Breite und Höhe über der Mindestgröße in Einheiten bei 100 % (ohne Hinweisleiste), maximiert und
+        // Bildschirm beim letzten Schließen. Nur lokal: nicht im Export, zählt nicht als ungespeicherte Änderung.
+        public int WindowExtraWidth = 0;
+        public int WindowExtraHeight = 0;
+        public bool WindowMaximized = false;
+        public string WindowScreen = "";
         public bool UpdateCheck = true;           // kurz nach jedem Start (und alle 6 Stunden) auf GitHub nach neuen Versionen sehen
         public bool AutoInstall = false;          // neue Version ohne Rückfrage installieren, sobald WindowGrid nicht beschäftigt ist
         public string LastUpdateCheck = "";       // Zeitpunkt der letzten erfolgreichen Prüfung (UTC, ISO 8601)
@@ -141,10 +148,20 @@ namespace WindowGrid
             UpdateCheck = o.UpdateCheck; LastUpdateCheck = o.LastUpdateCheck; AutoInstall = o.AutoInstall;
             ZoneHotkeys = o.ZoneHotkeys;
             NavPinned = o.NavPinned;
+            CopyWindowFrom(o);
             Language = o.Language;
             Excluded = o.Excluded ?? "";
             Monitors = new List<MonitorGrid>();
             foreach (MonitorGrid m in o.Monitors) Monitors.Add(m.Clone());
+        }
+
+        /// <summary>Größe, Zustand und Bildschirm des Einstellungsfensters übernehmen (nur lokal, siehe WindowExtraWidth).</summary>
+        public void CopyWindowFrom(Settings o)
+        {
+            WindowExtraWidth = o.WindowExtraWidth;
+            WindowExtraHeight = o.WindowExtraHeight;
+            WindowMaximized = o.WindowMaximized;
+            WindowScreen = o.WindowScreen ?? "";
         }
 
         /// <summary>
@@ -435,8 +452,13 @@ namespace WindowGrid
                 s.Paused = GetBool(values, "Pausiert", s.Paused);
                 s.FirstRun = GetBool(values, "ErsterStart", s.FirstRun);
                 s.NavPinned = GetBool(values, "NavigationAngepinnt", s.NavPinned);
+                s.WindowExtraWidth = GetInt(values, "FensterMehrBreite", 0, 0, 10000);
+                s.WindowExtraHeight = GetInt(values, "FensterMehrHoehe", 0, 0, 10000);
+                s.WindowMaximized = GetBool(values, "FensterMaximiert", false);
+                string screen;
+                if (values.TryGetValue("FensterBildschirm", out screen)) s.WindowScreen = screen.Trim();
                 string language;
-                if (values.TryGetValue("Sprache", out language) || values.TryGetValue("Language", out language)) s.Language = Ui.ParseLanguage(language);
+                if (values.TryGetValue("Sprache", out language) || values.TryGetValue("Language", out language)) s.Language = L.ParseSetting(language);
                 s.UpdateCheck = GetBool(values, "UpdatesPruefen", s.UpdateCheck);
                 s.AutoInstall = GetBool(values, "AutomatischAktualisieren", s.AutoInstall);
                 string lastCheck;
@@ -513,7 +535,7 @@ namespace WindowGrid
         /// <summary>Einstellungen in eine andere Datei schreiben (Export).</summary>
         public void SaveTo(string path)
         {
-            WriteAtomic(path, ToIni());
+            WriteAtomic(path, ToIni(false));
         }
 
         /// <summary>
@@ -555,6 +577,12 @@ namespace WindowGrid
         /// <summary>Inhalt der WindowGrid.ini.</summary>
         public string ToIni()
         {
+            return ToIni(true);
+        }
+
+        /// <summary>Inhalt der WindowGrid.ini; ohne <paramref name="window"/> fehlen die Fensterangaben (Export, Vergleich).</summary>
+        public string ToIni(bool window)
+        {
             StringBuilder sb = new StringBuilder();
             sb.AppendLine("; WindowGrid " + AppInfo.Version + " - Einstellungen");
             sb.AppendLine("[Raster]");
@@ -578,7 +606,7 @@ namespace WindowGrid
             sb.AppendLine("Animation=" + B(Animate));
             sb.AppendLine("AdminRueckfrage=" + B(AskElevated));
             sb.AppendLine("[Allgemein]");
-            sb.AppendLine("; Sprache der Oberfläche: Auto (nach Windows), DE, EN oder SK");
+            sb.AppendLine("; Sprache der Oberfläche: Auto (nach Windows) oder Sprachcode (de, en, sk)");
             sb.AppendLine("Sprache=" + Language);
             sb.AppendLine("Pausiert=" + B(Paused));
             sb.AppendLine("AlteAufgabeBehalten=" + B(KeepOldTask));
@@ -601,6 +629,14 @@ namespace WindowGrid
             sb.AppendLine("LetzteAuswahl=" + RectToIni(LastSelection));
             sb.AppendLine("ErsterStart=" + B(FirstRun));
             sb.AppendLine("NavigationAngepinnt=" + B(NavPinned));
+            if (window)
+            {
+                sb.AppendLine("; Einstellungsfenster: zusätzliche Breite/Höhe über der Mindestgröße (bei 100 %), maximiert, Bildschirm");
+                sb.AppendLine("FensterMehrBreite=" + WindowExtraWidth);
+                sb.AppendLine("FensterMehrHoehe=" + WindowExtraHeight);
+                sb.AppendLine("FensterMaximiert=" + B(WindowMaximized));
+                sb.AppendLine("FensterBildschirm=" + (WindowScreen ?? "").Replace("\r", "").Replace("\n", ""));
+            }
             sb.AppendLine("; Strg+Win+Alt+1 bis 9 setzt das aktive Fenster ohne Maus auf die Schnellzone (1 = ja)");
             sb.AppendLine("SchnellzonenTasten=" + B(ZoneHotkeys));
             sb.AppendLine("[Ausnahmen]");
@@ -725,32 +761,32 @@ namespace WindowGrid
             get { return Right > Left && Bottom > Top; }
         }
 
-        private static readonly TextId[] DefaultNames =
+        private static readonly string[] DefaultNames =
         {
-            TextId.ZoneLeftHalf, TextId.ZoneRightHalf, TextId.ZoneMiddleThird,
-            TextId.ZoneLeftThird, TextId.ZoneRightThird, TextId.ZoneLeftTwoThirds,
-            TextId.ZoneRightTwoThirds, TextId.ZoneCenter, TextId.ZoneFullScreen
+            "Linke Hälfte", "Rechte Hälfte", "Mittleres Drittel",
+            "Linkes Drittel", "Rechtes Drittel", "Linke zwei Drittel",
+            "Rechte zwei Drittel", "Mitte", "Ganzer Bildschirm"
         };
 
         public string DisplayName(int index)
         {
-            TextId id = DefaultNames[index];
-            return Name == Ui.German(id) ? Ui.Get(id) : Name;
+            string german = DefaultNames[index];
+            return Name == german ? L.T(german) : Name;
         }
 
         public static QuickZone[] Defaults()
         {
             return new QuickZone[]
             {
-                new QuickZone(Ui.German(DefaultNames[0]), 0, 0, 50, 100),
-                new QuickZone(Ui.German(DefaultNames[1]), 50, 0, 100, 100),
-                new QuickZone(Ui.German(DefaultNames[2]), 33, 0, 67, 100),
-                new QuickZone(Ui.German(DefaultNames[3]), 0, 0, 33, 100),
-                new QuickZone(Ui.German(DefaultNames[4]), 67, 0, 100, 100),
-                new QuickZone(Ui.German(DefaultNames[5]), 0, 0, 67, 100),
-                new QuickZone(Ui.German(DefaultNames[6]), 33, 0, 100, 100),
-                new QuickZone(Ui.German(DefaultNames[7]), 20, 10, 80, 90),
-                new QuickZone(Ui.German(DefaultNames[8]), 0, 0, 100, 100)
+                new QuickZone(DefaultNames[0], 0, 0, 50, 100),
+                new QuickZone(DefaultNames[1], 50, 0, 100, 100),
+                new QuickZone(DefaultNames[2], 33, 0, 67, 100),
+                new QuickZone(DefaultNames[3], 0, 0, 33, 100),
+                new QuickZone(DefaultNames[4], 67, 0, 100, 100),
+                new QuickZone(DefaultNames[5], 0, 0, 67, 100),
+                new QuickZone(DefaultNames[6], 33, 0, 100, 100),
+                new QuickZone(DefaultNames[7], 20, 10, 80, 90),
+                new QuickZone(DefaultNames[8], 0, 0, 100, 100)
             };
         }
 
@@ -800,8 +836,8 @@ namespace WindowGrid
         {
             return new List<ZoneLayout>
             {
-                Create(Ui.German(TextId.LayoutHalves), 0, 50, 100),
-                Create(Ui.German(TextId.LayoutThirds), 0, 33, 67, 100)
+                Create("Hälften", 0, 50, 100),
+                Create("Drittel", 0, 33, 67, 100)
             };
         }
 
@@ -810,8 +846,8 @@ namespace WindowGrid
         {
             get
             {
-                if (Name == Ui.German(TextId.LayoutHalves)) return Ui.Get(TextId.LayoutHalves);
-                if (Name == Ui.German(TextId.LayoutThirds)) return Ui.Get(TextId.LayoutThirds);
+                if (Name == "Hälften") return L.T("Hälften");
+                if (Name == "Drittel") return L.T("Drittel");
                 return Name;
             }
         }
