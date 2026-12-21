@@ -602,7 +602,7 @@ namespace WindowGrid
                             ShowSettings();
                             _form.Location = position;
                             _form.SelectPage(page);
-                            _form.SetStatus(saved ? L.T("Gespeichert") : L.T("Autostart konnte nicht geändert werden."), saved);
+                            _form.SetStatus(saved ? L.T("Gespeichert") : L.T("Autostart konnte nicht geändert werden."), saved ? StatusKind.Success : StatusKind.Error);
                         });
                     }
                     UpdateTray();

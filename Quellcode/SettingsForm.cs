@@ -50,8 +50,13 @@ namespace WindowGrid
         private ContextMenuStrip _languageMenu;
         private ColorSwatch _swatch;
         private ModernButton _btnSave, _btnCancel;
-        private Label _error; // Zeile links neben den Knöpfen: rote Fehler bzw. kurz grün "Gespeichert"
+        // Statuszeile links neben den Knöpfen (ab 1.105 nach „Info- und Statuszeilen“): Erfolg verschwindet nach 5 s,
+        // Hinweise, Warnungen und Fehler bleiben stehen
+        private StatusLine _error;
         private Timer _statusTimer;
+        private string _prevStatusText = "";     // Meldung vor einer Erfolgsmeldung, kommt nach 5 s zurück
+        private StatusKind _prevStatusKind;
+        private bool _saveOk;                    // letztes „Speichern“ ganz gelungen (für TrayContext)
         private PictureBox _logo;
         private UpdateBar _bar;
         private bool _barShown;
@@ -375,6 +380,9 @@ namespace WindowGrid
             defaultSize.Size = new Size(S(150), S(30));
             AddRow(window, L.T("Standardgröße wiederherstellen"), L.T("Fenster wieder in der ursprünglichen Größe anzeigen"), defaultSize, r0);
             defaultSize.Click += delegate { RestoreDefaultSize(); };
+            // feste Reihenfolge der Karten (Einheitliche Anordnung): Allgemein, Start und Hintergrund, Fenster, Updates
+            window.Top = startup.Bottom + S(16);
+            updates.Top = window.Bottom + S(16);
             _pages[6].AutoScroll = true; // mit vier Karten höher als die Seite in Mindestgröße
             _pages[6].HandleCreated += delegate { ThemeScrollbars(); };
 
@@ -384,11 +392,7 @@ namespace WindowGrid
             _btnSave = MakeButton(L.T("Speichern"), true, new Rectangle(0, 0, S(120), S(34)));
             _content.Controls.Add(_btnCancel);
             _content.Controls.Add(_btnSave);
-            _error = MakeLabel("", 12.5f, false, false);
-            _error.AutoSize = false;
-            _error.AutoEllipsis = true;
-            _error.TextAlign = ContentAlignment.MiddleLeft;
-            _error.Tag = "error";
+            _error = new StatusLine(_sc);
             _content.Controls.Add(_error);
             _btnCancel.Click += delegate { _discard = true; Close(); };
             _btnSave.Click += delegate { Save(); };
@@ -724,10 +728,10 @@ namespace WindowGrid
         {
             try
             {
-                if (!File.Exists(path)) { SetStatus(missing, false); return; }
+                if (!File.Exists(path)) { SetStatus(missing, StatusKind.Error); return; }
                 System.Diagnostics.Process.Start(path);
             }
-            catch (Exception ex) { SetStatus(ex.Message, false); }
+            catch (Exception ex) { SetStatus(ex.Message, StatusKind.Error); }
         }
 
         /// <summary>Alle Seiten auf die Standardwerte setzen; gilt erst nach "Speichern".</summary>
@@ -737,7 +741,7 @@ namespace WindowGrid
             _edit.CopyFrom(d);
             SyncRuntimeFields();
             LoadValues(false);
-            SetStatus(L.T("Standardwerte geladen – mit „Speichern“ übernehmen"), true);
+            SetStatus(L.T("Standardwerte geladen – mit „Speichern“ übernehmen"), StatusKind.Info);
         }
 
         /// <summary>"Beenden": WindowGrid ganz beenden, bei ungespeicherten Änderungen vorher nachfragen.</summary>
@@ -826,12 +830,12 @@ namespace WindowGrid
                     ReadValues();
                     SyncRuntimeFields();
                     _edit.SaveTo(d.FileName);
-                    SetStatus(L.T("Exportiert"), true);
+                    SetStatus(L.T("Exportiert"), StatusKind.Success);
                 }
                 catch (Exception ex)
                 {
                     Log.Write("Export", ex);
-                    SetStatus(L.T("Export fehlgeschlagen: ") + ex.Message, false);
+                    SetStatus(L.T("Export fehlgeschlagen: ") + ex.Message, StatusKind.Error);
                 }
             }
         }
@@ -846,7 +850,7 @@ namespace WindowGrid
                 Settings loaded = Settings.LoadFrom(d.FileName);
                 if (loaded == null)
                 {
-                    SetStatus(L.T("Die Datei enthält keine WindowGrid-Einstellungen."), false);
+                    SetStatus(L.T("Die Datei enthält keine WindowGrid-Einstellungen."), StatusKind.Error);
                     return;
                 }
                 // Update-Schalter sind PC-bezogen und bleiben lokal (globale Vorgabe)
@@ -856,7 +860,7 @@ namespace WindowGrid
                 _edit.UpdateCheck = check;
                 _edit.AutoInstall = install;
                 LoadValues(false);
-                SetStatus(L.T("Importiert – mit „Speichern“ übernehmen"), true);
+                SetStatus(L.T("Importiert – mit „Speichern“ übernehmen"), StatusKind.Info);
             }
         }
 
@@ -1080,12 +1084,13 @@ namespace WindowGrid
 
         private void Save()
         {
-            SetStatus("", false);
+            _saveOk = false;
+            SetStatus("", StatusKind.Info);
             // erst prüfen, dann speichern – bei einem Fehler bleibt das Fenster offen
             int[] keys = { _resizeOn.Checked ? _resizeKey.Key : -1, _moveOn.Checked ? _moveKey.Key : -2, _centerOn.Checked ? _centerKey.Key : -3 };
             if (keys[0] == keys[1] || keys[0] == keys[2] || keys[1] == keys[2])
             {
-                SetStatus(L.T("Zwei Funktionen haben dieselbe Taste."), false);
+                SetStatus(L.T("Zwei Funktionen haben dieselbe Taste."), StatusKind.Error);
                 return;
             }
             ReadValues();
@@ -1097,7 +1102,7 @@ namespace WindowGrid
             bool autoChanged = autoWanted != _autostartLoaded;
             if (!_edit.Save())
             {
-                SetStatus(L.T("Die Einstellungen konnten nicht gespeichert werden."), false);
+                SetStatus(L.T("Die Einstellungen konnten nicht gespeichert werden."), StatusKind.Error);
                 return;
             }
             _original.CopyFrom(_edit);
@@ -1107,36 +1112,53 @@ namespace WindowGrid
             {
                 // übrige Einstellungen sind gespeichert; das Fenster bleibt offen, damit man es erneut versuchen kann
                 if (Saved != null) Saved(this, EventArgs.Empty);
-                SetStatus(L.T("Autostart konnte nicht geändert werden."), false);
+                SetStatus(L.T("Autostart konnte nicht geändert werden."), StatusKind.Error);
                 return;
             }
 
             if (autoChanged) _autostartLoaded = autoWanted;
             if (Saved != null) Saved(this, EventArgs.Empty);
-            // globale Vorgabe: Speichern schließt das Fenster nicht, sondern meldet kurz grün "Gespeichert"
-            SetStatus(L.T("Gespeichert"), true);
+            // globale Vorgabe: Speichern schließt das Fenster nicht, sondern meldet kurz "Gespeichert"
+            _saveOk = true;
+            SetStatus(L.T("Gespeichert"), StatusKind.Success);
         }
 
-        /// <summary>Text der Statuszeile links neben den Knöpfen: Fehler rot (bleibt), Erfolg grün (verschwindet nach 4 s).</summary>
-        internal bool SaveSucceeded { get { return (_error.Tag as string) == "ok"; } }
+        /// <summary>Das letzte „Speichern“ ist ganz gelungen (auch Autostart).</summary>
+        internal bool SaveSucceeded { get { return _saveOk; } }
 
-        internal void SetStatus(string text, bool ok)
+        /// <summary>Statuszeile links neben den Knöpfen (Regel „Info- und Statuszeilen“): Erfolgsmeldungen verschwinden nach
+        /// 5 s, danach steht wieder die Meldung davor (z. B. ein Hinweis); kommt vorher eine neue Meldung, bleibt diese.
+        /// Hinweise, Warnungen und Fehler bleiben stehen. Leerer Text blendet die Zeile aus.</summary>
+        internal void SetStatus(string text, StatusKind kind)
         {
+            if (text == null) text = "";
             if (_statusTimer != null) _statusTimer.Stop();
-            _error.Tag = ok ? "ok" : "error";
-            Palette p = Theme.Current;
-            _error.ForeColor = ok ? OkColor(p) : ErrorColor(p);
-            _error.Text = text;
-            if (ok && text.Length > 0)
+            if (kind == StatusKind.Success && text.Length > 0)
             {
+                if (_error.Kind != StatusKind.Success)
+                {
+                    _prevStatusText = _error.Text;
+                    _prevStatusKind = _error.Kind;
+                }
                 if (_statusTimer == null)
                 {
                     _statusTimer = new Timer();
-                    _statusTimer.Interval = 4000;
-                    _statusTimer.Tick += delegate { _statusTimer.Stop(); if ((_error.Tag as string) == "ok") _error.Text = ""; };
+                    _statusTimer.Interval = 5000;
+                    _statusTimer.Tick += delegate
+                    {
+                        _statusTimer.Stop();
+                        if (_error.Kind != StatusKind.Success) return;
+                        _error.SetMessage(_prevStatusText, _prevStatusKind);
+                        _prevStatusText = "";
+                    };
                 }
                 _statusTimer.Start();
             }
+            else
+            {
+                _prevStatusText = "";
+            }
+            _error.SetMessage(text, kind);
         }
 
         /// <summary>Grün für Erfolgsmeldungen (Windows 11: hell #0F7B0F, dunkel #6CCB5F).</summary>
@@ -1164,6 +1186,7 @@ namespace WindowGrid
         {
             foreach (Control c in parent.Controls)
             {
+                if (c is StatusLine) { c.BackColor = p.Back; c.Invalidate(); continue; }
                 bool onCard = parent is Card;
                 if (parent is UpdateBar) continue; // Knöpfe der Hinweisleiste bekommen die Farbe der Leiste (UpdateBar.OnPaint)
                 if (!(c is Card)) c.BackColor = onCard ? p.Card : p.Back;
@@ -1386,6 +1409,99 @@ namespace WindowGrid
     /// Hinweisleiste "Neue Version verfügbar" mit "Jetzt aktualisieren", "Release-Seite" und "Später"
     /// (Vorlage: Fensterpositionen wiederherstellen).
     /// </summary>
+    /// <summary>Art einer Meldung in der Statuszeile (Regel „Info- und Statuszeilen“).</summary>
+    internal enum StatusKind { Info, Success, Warning, Error }
+
+    /// <summary>
+    /// Info- und Statuszeile (ab 1.105, Regel „Info- und Statuszeilen“, Referenz RDP Pilot 1.79): runde Ecken 4 × Skalierung,
+    /// Fläche 8 % und Rand 28 % der Statusfarbe auf der Fensterfarbe, links das Symbol (Erfolg Haken grün, Hinweis Info in
+    /// Akzentfarbe, Warnung orange, Fehler rot), Text in der Oberflächenschrift 10,5 pt, senkrecht mittig. Ohne Text leer.
+    /// </summary>
+    internal sealed class StatusLine : Control
+    {
+        private readonly float _sc;
+        private StatusKind _kind = StatusKind.Info;
+        private readonly ToolTip _tip = new ToolTip();
+
+        public StatusLine(float scale)
+        {
+            _sc = scale;
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint |
+                     ControlStyles.ResizeRedraw, true);
+            Font = Theme.UiFont(14f * scale, FontStyle.Regular); // 10,5 pt
+            Text = "";
+        }
+
+        public StatusKind Kind { get { return _kind; } }
+
+        public void SetMessage(string text, StatusKind kind)
+        {
+            _kind = kind;
+            Text = text ?? "";
+            _tip.SetToolTip(this, Text.Length > 0 ? Text : null);
+            Invalidate();
+        }
+
+        /// <summary>Statusfarbe (Windows 11): Erfolg grün, Hinweis Akzentfarbe, Warnung orange, Fehler rot.</summary>
+        internal static Color KindColor(StatusKind kind, Palette p)
+        {
+            switch (kind)
+            {
+                case StatusKind.Success: return p.Dark ? Color.FromArgb(108, 203, 95) : Color.FromArgb(15, 123, 15);
+                case StatusKind.Warning: return p.Dark ? Color.FromArgb(252, 140, 50) : Color.FromArgb(202, 80, 16);
+                case StatusKind.Error: return p.Dark ? Color.FromArgb(255, 153, 164) : Color.FromArgb(196, 43, 28);
+                default: return Theme.Accent;
+            }
+        }
+
+        private static string Glyph(StatusKind kind)
+        {
+            switch (kind)
+            {
+                case StatusKind.Success: return "\uE930"; // Haken im Kreis
+                case StatusKind.Warning: return "\uE7BA"; // Warndreieck
+                case StatusKind.Error: return "\uEA39";   // Fehler (Kreuz im Kreis)
+                default: return "\uE946";                 // Info
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Palette p = Theme.Current;
+            e.Graphics.Clear(p.Back);
+            if (string.IsNullOrEmpty(Text)) return;
+            Color c = KindColor(_kind, p);
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (GraphicsPath path = Theme.RoundRect(r, 4 * _sc))
+            using (SolidBrush fill = new SolidBrush(Theme.Blend(p.Back, c, 0.08f)))
+            using (Pen pen = new Pen(Theme.Blend(p.Back, c, 0.28f)))
+            {
+                e.Graphics.FillPath(fill, path);
+                e.Graphics.DrawPath(pen, path);
+            }
+            int pad = (int)Math.Round(10 * _sc);
+            int iconW = (int)Math.Round(16 * _sc);
+            using (Font icon = new Font(Theme.IconFontName, 15f * _sc, FontStyle.Regular, GraphicsUnit.Pixel)) // 11 pt
+            {
+                Rectangle ir = new Rectangle(pad, 0, iconW, Height);
+                TextRenderer.DrawText(e.Graphics, Glyph(_kind), icon, ir, c,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+            }
+            int tx = pad + iconW + (int)Math.Round(8 * _sc);
+            Rectangle tr = new Rectangle(tx, 0, Math.Max(0, Width - tx - pad), Height);
+            TextRenderer.DrawText(e.Graphics, Text, Font, tr, p.Text,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.SingleLine |
+                TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) _tip.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
     internal sealed class UpdateBar : Control
     {
         public readonly ModernButton Install = new ModernButton();

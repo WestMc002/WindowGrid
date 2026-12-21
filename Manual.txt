@@ -234,9 +234,9 @@ the window opens centered on the screen it was last on.
 - Color             : Windows accent color or a custom color
 - Free cells        : show/hide the measuring lines to the screen edge
 - General           : cards "General" (language, Windows snap layouts),
-                      "Startup and background" (Start with Windows), "Updates"
-                      (Check automatically, Update automatically) and "Window"
-                      (Restore default size)
+                      "Startup and background" (Start with Windows), "Window"
+                      (Restore default size) and "Updates" (Check automatically,
+                      Update automatically)
 - Start with Windows (entry under HKCU\...\Run). The switch in the tray menu takes
                       effect immediately; "Save" only overrides it if it was
                       switched on the page.

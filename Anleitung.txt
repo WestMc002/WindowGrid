@@ -233,9 +233,9 @@ werden gemerkt; das Fenster öffnet mittig auf dem Bildschirm, auf dem es zuletz
 - Farbe             : Windows-Akzentfarbe oder eigene Farbe
 - Freie Felder      : Maßlinien zum Bildschirmrand ein-/ausblenden
 - Allgemein         : Karten "Allgemein" (Sprache, Windows-Andocklayouts),
-                      "Start und Hintergrund" (Mit Windows starten), "Updates"
-                      (Automatisch prüfen, Automatisch aktualisieren) und "Fenster"
-                      (Standardgröße wiederherstellen)
+                      "Start und Hintergrund" (Mit Windows starten), "Fenster"
+                      (Standardgröße wiederherstellen) und "Updates" (Automatisch
+                      prüfen, Automatisch aktualisieren)
 - Mit Windows starten (Eintrag unter HKCU\...\Run). Im Tray-Menü wirkt der Schalter
                       sofort; "Speichern" überschreibt ihn nur, wenn er auf der Seite
                       umgeschaltet wurde.
