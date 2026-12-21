@@ -26,13 +26,13 @@ namespace WindowGrid
         internal sealed class Language
         {
             public readonly string Code;
-            public readonly string NativeName;
+            public readonly string Name; // eigener Name im Sprachmenü, z. B. „Slovenčina“
             public readonly Dictionary<string, string> Map;
 
-            public Language(string code, string nativeName, Dictionary<string, string> map)
+            public Language(string code, string name, Dictionary<string, string> map)
             {
                 Code = code;
-                NativeName = nativeName;
+                Name = name;
                 Map = map;
             }
         }
@@ -141,7 +141,7 @@ namespace WindowGrid
         }
 
         /// <summary>Text mit Kontext für gleiche deutsche Texte mit verschiedener Bedeutung; der Kontext wird nicht
-        /// angezeigt. Mit Platzhaltern: string.Format(L.T("… {0}", "Kontext"), wert).</summary>
+        /// angezeigt. Mit Platzhaltern: L.FC("… {0}", "Kontext", wert).</summary>
         internal static string T(string de, string context)
         {
             Language cur = s_cur;
@@ -162,6 +162,12 @@ namespace WindowGrid
         internal static string F(string de, params object[] args)
         {
             return string.Format(CultureInfo.InvariantCulture, T(de), args);
+        }
+
+        /// <summary>Text mit Kontext und Platzhaltern (eigener Name, weil L.F("Text", "Kontext") mehrdeutig wäre).</summary>
+        internal static string FC(string de, string context, params object[] args)
+        {
+            return string.Format(CultureInfo.InvariantCulture, T(de, context), args);
         }
 
         internal static string Date(DateTime value)

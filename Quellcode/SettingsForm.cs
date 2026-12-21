@@ -624,8 +624,8 @@ namespace WindowGrid
         private static string LanguageLabel(string setting)
         {
             return setting == L.AutoSetting
-                ? L.F("Automatisch ({0})", L.AutoLanguage.NativeName)
-                : L.Resolve(setting).NativeName;
+                ? L.F("Automatisch ({0})", L.AutoLanguage.Name)
+                : L.Resolve(setting).Name;
         }
 
         private void UpdateLanguageButton()
