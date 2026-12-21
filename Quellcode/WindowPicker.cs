@@ -99,7 +99,7 @@ namespace WindowGrid
             _tips.RemoveAll();
             while (Controls.Count > 0) Controls[0].Dispose();
 
-            int pad = S(12), gap = S(10), button = S(28);
+            int pad = S(12), gap = S(10), button = S(32); // Symbolknöpfe 32 × 32 (Knopfgröße und Aussehen ab 1.107)
             var heading = new Label
             {
                 Text = Text,
@@ -111,7 +111,7 @@ namespace WindowGrid
                 Bounds = new Rectangle(pad, pad, ClientSize.Width - 2 * pad - button - gap, button)
             };
             Controls.Add(heading);
-            AddButton("×", L.T("Schließen"), new Rectangle(ClientSize.Width - pad - button, pad, button, button), Close);
+            AddButton("\uE711", L.T("Schließen"), new Rectangle(ClientSize.Width - pad - button, pad, button, button), Close);
 
             int top = pad + button + gap;
             int width = ClientSize.Width - 2 * pad;
@@ -134,10 +134,10 @@ namespace WindowGrid
                 int y = ClientSize.Height - pad - button;
                 int right = ClientSize.Width - pad;
                 if (_page > 0)
-                    AddButton("‹", L.T("Vorherige Seite"), new Rectangle(right - 2 * button - gap, y, button, button),
+                    AddButton("\uE76B", L.T("Vorherige Seite"), new Rectangle(right - 2 * button - gap, y, button, button),
                         delegate { _page--; BuildPage(); });
                 if (_page + 1 < pageCount)
-                    AddButton("›", L.T("Nächste Seite"), new Rectangle(right - button, y, button, button),
+                    AddButton("\uE76C", L.T("Nächste Seite"), new Rectangle(right - button, y, button, button),
                         delegate { _page++; BuildPage(); });
             }
 
@@ -170,11 +170,14 @@ namespace WindowGrid
             if (first != null) ActiveControl = first;
         }
 
-        private void AddButton(string label, string description, Rectangle bounds, MethodInvoker click)
+        /// <summary>Symbolknopf (nur Symbol, Name im Tooltip).</summary>
+        private void AddButton(string glyph, string description, Rectangle bounds, MethodInvoker click)
         {
             var button = new ModernButton
             {
-                Text = label,
+                Kind = ButtonKind.Icon,
+                Glyph = glyph,
+                Text = description,
                 AccessibleName = description,
                 BackColor = _palette.Card,
                 Bounds = bounds

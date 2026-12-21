@@ -666,17 +666,164 @@ namespace WindowGrid
     }
 
     /// <summary>Flache Schaltfläche, optional in Akzentfarbe.</summary>
+    /// <summary>Knopfarten nach „Einstellungsseiten › Knopfgröße und Aussehen“ (ab 1.107).</summary>
+    internal enum ButtonKind
+    {
+        /// <summary>Knopfpaar unter Karten und in Dialogen, Rückfragen: 120 × 36, 10,5 pt halbfett, 16 Rand.</summary>
+        Footer,
+        /// <summary>Knopf in einer Kartenzeile, Hinweisleiste, Info-Fenster: 32 hoch, mindestens 96, 12 Rand, 10 pt.</summary>
+        Row,
+        /// <summary>Symbolknopf ohne Text (Tooltip mit dem Namen): quadratisch, Symbol 16 × 16 in der Mitte.</summary>
+        Icon
+    }
+
+    /// <summary>
+    /// Zeichnen und Maße der Knöpfe (Regel „Knopfgröße und Aussehen“ vom 21.12.2026, Referenz Monitor Dimmer 2.108 und
+    /// RDP Pilot 1.81): Ecken 4, Segoe UI Variable Text halbfett, Primärknopf in der Akzentfarbe mit weißem Text,
+    /// Sekundärknopf weiß (dunkel: Kartenfarbe) mit dünnem Rand; Symbol aus Segoe Fluent Icons 12 pt in einem Feld
+    /// 16 × 16, senkrecht genau auf der Knopfmitte, 8 Abstand zum Text, Symbol und Text zusammen waagerecht mittig.
+    /// </summary>
+    internal static class ButtonStyle
+    {
+        public const int FooterHeight = 36, RowHeight = 32, FooterMinWidth = 120, RowMinWidth = 96;
+
+        public static float FontPixels(ButtonKind kind)
+        {
+            return kind == ButtonKind.Row ? 13.33f : 14f; // 10 pt bzw. 10,5 pt
+        }
+
+        public static Font TextFont(ButtonKind kind, float sc)
+        {
+            return Theme.UiFont(FontPixels(kind) * sc, FontStyle.Bold); // Bold = halbfett (Semibold), siehe Theme.UiFont
+        }
+
+        /// <summary>Breite nach Text: Rand je Seite (Footer 16, Row 12), Symbol 16 + 8, mindestens minWidth (bei 100 %).</summary>
+        public static int PreferredWidth(string text, string glyph, ButtonKind kind, float sc, int minWidth, bool dropDown)
+        {
+            if (kind == ButtonKind.Icon) return (int)Math.Round(RowHeight * sc);
+            float pad = kind == ButtonKind.Row ? 12f : 16f;
+            int tw = 0;
+            if (!string.IsNullOrEmpty(text))
+                using (Font f = TextFont(kind, sc))
+                    tw = TextRenderer.MeasureText(text, f, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
+            float w = tw + 2 * pad * sc;
+            if (!string.IsNullOrEmpty(glyph)) w += (16f + (tw > 0 ? 8f : 0f)) * sc;
+            if (dropDown) w += 22f * sc;
+            return Math.Max((int)Math.Round(minWidth * sc), (int)Math.Ceiling(w));
+        }
+
+        public static void Paint(Graphics g, Size size, string text, string glyph, ButtonKind kind, float sc, bool primary,
+                                 bool enabled, bool hover, bool pressed, bool focusRing, bool dropDown, bool danger, Palette p)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            RectangleF r = new RectangleF(0.5f, 0.5f, size.Width - 1.5f, size.Height - 1.5f);
+            Color fill, border, fore;
+            if (primary)
+            {
+                Color baseColor = danger ? Color.FromArgb(196, 43, 28) : Theme.Accent;
+                fill = !enabled ? Theme.Blend(p.Back, baseColor, 0.45f)
+                     : pressed ? Theme.Blend(baseColor, p.Dark ? Color.Black : Color.White, 0.18f)
+                     : hover ? Theme.Blend(baseColor, p.Dark ? Color.White : Color.Black, 0.10f)
+                     : baseColor;
+                border = fill;
+                fore = Color.White;
+            }
+            else
+            {
+                Color card = p.Dark ? p.Card : Color.White;
+                fill = !enabled ? card
+                     : pressed ? Theme.Blend(card, p.Dark ? Color.White : Color.Black, 0.08f)
+                     : hover ? Theme.Blend(card, p.Dark ? Color.White : Color.Black, 0.04f)
+                     : card;
+                border = p.InputBorder;
+                fore = !enabled ? p.SubText : danger ? (p.Dark ? Color.FromArgb(255, 153, 164) : Color.FromArgb(196, 43, 28)) : p.Text;
+            }
+            using (GraphicsPath path = Theme.RoundRect(r, 4f * sc))
+            {
+                using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, path);
+                using (Pen pen = new Pen(focusRing ? p.Text : border, 1f)) g.DrawPath(pen, path);
+            }
+
+            const TextFormatFlags one = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+            int gs = (int)Math.Round(16f * sc);
+            bool hasGlyph = !string.IsNullOrEmpty(glyph);
+            using (Font gf = new Font(Theme.IconFontName, 16f * sc, FontStyle.Regular, GraphicsUnit.Pixel)) // 12 pt
+            using (Font f = TextFont(kind, sc))
+            {
+                if (dropDown)
+                {
+                    // Auswahlknopf: Text links, kleiner Pfeil rechts
+                    int pad = (int)Math.Round(12f * sc);
+                    TextRenderer.DrawText(g, text ?? "", f, new Rectangle(pad, 0, Math.Max(0, size.Width - pad - (int)Math.Round(30f * sc)), size.Height), fore,
+                        one | TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+                    float x = size.Width - 14f * sc, y = size.Height / 2f;
+                    using (Pen pen = new Pen(fore, 1.5f * sc) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
+                        g.DrawLines(pen, new[] { new PointF(x - 4f * sc, y - 2f * sc), new PointF(x, y + 2f * sc), new PointF(x + 4f * sc, y - 2f * sc) });
+                    return;
+                }
+                int tw = string.IsNullOrEmpty(text) ? 0 : TextRenderer.MeasureText(g, text, f, Size.Empty, one).Width;
+                int gap = hasGlyph && tw > 0 ? (int)Math.Round(8f * sc) : 0;
+                int total = (hasGlyph ? gs : 0) + gap + tw;
+                int x0 = (size.Width - total) / 2;
+                if (hasGlyph)
+                {
+                    Rectangle gr = new Rectangle(x0, (size.Height - gs) / 2, gs, gs); // Feld 16 × 16 auf der Knopfmitte
+                    TextRenderer.DrawText(g, glyph, gf, gr, fore, one | TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                }
+                if (tw > 0)
+                {
+                    int tx = x0 + (hasGlyph ? gs : 0) + gap;
+                    TextRenderer.DrawText(g, text, f, new Rectangle(tx, 0, Math.Min(tw + 2, Math.Max(0, size.Width - tx)), size.Height), fore,
+                        one | TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis);
+                }
+            }
+        }
+    }
+
     internal sealed class ModernButton : ModernControl
     {
         public bool Primary { get; set; }
         public bool HasDropDown { get; set; }
+        /// <summary>Gefährliche Aktion (z. B. Löschen in einer Rückfrage): rot.</summary>
+        public bool Danger { get; set; }
 
-        /// <summary>Optionales Symbol aus "Segoe Fluent Icons" (z. B. "\uE8A5" Dokument, "\uE8B7" Ordner).</summary>
+        /// <summary>Knopfart (Größe, Schrift, Rand); Standard: Knopfpaar unter Karten (120 × 36).</summary>
+        public ButtonKind Kind { get; set; }
+
+        /// <summary>Optionales Symbol aus "Segoe Fluent Icons" (z. B. "\uE74E" Speichern), links vom Text bzw. allein.</summary>
         public string Glyph { get; set; }
 
-        public ModernButton() { TabStop = true; }
+        public ModernButton() { TabStop = true; Kind = ButtonKind.Footer; }
 
-        protected override int BaseHeight { get { return 34; } }
+        protected override int BaseHeight
+        {
+            get
+            {
+                return Kind == ButtonKind.Footer ? ButtonStyle.FooterHeight : ButtonStyle.RowHeight;
+            }
+        }
+
+        /// <summary>Skalierung, falls die Höhe von der Regelhöhe abweicht (z. B. Symbolknopf in Feldhöhe); sonst 0.</summary>
+        public float UiScale { get; set; }
+
+        private float Sc { get { return UiScale > 0 ? UiScale : UiFactor; } }
+
+        /// <summary>Breite nach Text und Symbol, mindestens 120 (Footer) bzw. 96 (Row) bei 100 %.</summary>
+        public int PreferredWidth(float scale)
+        {
+            int min = Kind == ButtonKind.Row ? ButtonStyle.RowMinWidth : ButtonStyle.FooterMinWidth;
+            return ButtonStyle.PreferredWidth(Text, Glyph, Kind, scale, min, HasDropDown);
+        }
+
+        /// <summary>Knopfpaar gleich breit: die breiteste bevorzugte Breite für alle (mindestens 120).</summary>
+        public static int SameWidth(float scale, params ModernButton[] buttons)
+        {
+            int w = 0;
+            foreach (ModernButton b in buttons) w = Math.Max(w, b.PreferredWidth(scale));
+            foreach (ModernButton b in buttons) b.Width = w;
+            return w;
+        }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
@@ -699,59 +846,8 @@ namespace WindowGrid
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = Prepare(e);
-            Palette p = Theme.Current;
-            float sc = UiFactor;
-            RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-            Color fill, border, text;
-            if (Primary)
-            {
-                fill = Theme.Accent;
-                if (Hover) fill = Theme.Blend(fill, p.Dark ? Color.White : Color.Black, 0.10f);
-                if (Pressed) fill = Theme.Blend(fill, p.Dark ? Color.Black : Color.White, 0.18f);
-                border = fill;
-                text = Theme.ContrastText(fill);
-            }
-            else
-            {
-                fill = Pressed ? p.Back : (Hover ? p.Hover : p.Input);
-                border = p.InputBorder;
-                text = p.Text;
-            }
-            using (GraphicsPath path = Theme.RoundRect(r, 5f * sc))
-            {
-                using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, path);
-                using (Pen pen = new Pen(Focused && ShowFocusCues ? p.Text : border, 1f)) g.DrawPath(pen, path);
-            }
-            using (Font f = Theme.UiFont(13.5f * sc, FontStyle.Bold))
-            using (SolidBrush b = new SolidBrush(text))
-            {
-                if (HasDropDown)
-                {
-                    using (StringFormat sf = new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
-                        g.DrawString(Text, f, b, new RectangleF(10f * sc, 0, Width - 34f * sc, Height), sf);
-                    float x = Width - 14f * sc, y = Height / 2f;
-                    using (Pen pen = new Pen(text, 1.5f * sc) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
-                        g.DrawLines(pen, new[] { new PointF(x - 4f * sc, y - 2f * sc), new PointF(x, y + 2f * sc), new PointF(x + 4f * sc, y - 2f * sc) });
-                }
-                else if (string.IsNullOrEmpty(Glyph))
-                {
-                    using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-                        g.DrawString(Text, f, b, new RectangleF(0, 0, Width, Height), sf);
-                }
-                else
-                {
-                    // Symbol + Text als Gruppe zentrieren
-                    using (Font gf = new Font(Theme.IconFontName, 14f * sc, FontStyle.Regular, GraphicsUnit.Pixel))
-                    {
-                        SizeF gs = g.MeasureString(Glyph, gf, PointF.Empty, StringFormat.GenericTypographic);
-                        SizeF ts = g.MeasureString(Text, f, PointF.Empty, StringFormat.GenericTypographic);
-                        float gap = 10f * sc;
-                        float x = (Width - (gs.Width + gap + ts.Width)) / 2f;
-                        g.DrawString(Glyph, gf, b, x, (Height - gs.Height) / 2f, StringFormat.GenericTypographic);
-                        g.DrawString(Text, f, b, x + gs.Width + gap, (Height - ts.Height) / 2f, StringFormat.GenericTypographic);
-                    }
-                }
-            }
+            ButtonStyle.Paint(g, Size, Kind == ButtonKind.Icon ? null : Text, Glyph, Kind, Sc, Primary, Enabled, Hover, Pressed,
+                Focused && ShowFocusCues, HasDropDown, Danger, Theme.Current);
         }
     }
 

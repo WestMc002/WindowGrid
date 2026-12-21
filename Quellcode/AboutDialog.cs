@@ -175,7 +175,10 @@ namespace WindowGrid
             };
             _close = new DialogButton(L.T("Schließen"), '\0', true, k, this);
             _close.Click += delegate { Close(); };
-            int gap = S(14);
+            // Knopfgröße und Aussehen (ab 1.107): alle drei gleich breit (mindestens 120), 10 Abstand
+            int same = Math.Max(manual.Width, Math.Max(backups.Width, _close.Width));
+            manual.Width = backups.Width = _close.Width = same;
+            int gap = S(10);
             int total = manual.Width + backups.Width + _close.Width + 2 * gap;
             int bx = (W - total) / 2;
             manual.Location = new Point(bx, y);
@@ -297,9 +300,9 @@ namespace WindowGrid
             box.Controls.Add(boxText);
             card.Controls.Add(box);
 
-            DialogButton check = new DialogButton(L.T("Jetzt prüfen"), MenuHelper.Refresh, false, k, this, 30);
-            DialogButton install = new DialogButton(L.T("Aktualisieren"), MenuHelper.Download, true, k, this, 30);
-            DialogButton page = new DialogButton(L.T("Release-Seite"), MenuHelper.Link, false, k, this, 30);
+            DialogButton check = new DialogButton(L.T("Jetzt prüfen"), MenuHelper.Refresh, false, k, this, ButtonKind.Row);
+            DialogButton install = new DialogButton(L.T("Aktualisieren"), MenuHelper.Download, true, k, this, ButtonKind.Row);
+            DialogButton page = new DialogButton(L.T("Release-Seite"), MenuHelper.Link, false, k, this, ButtonKind.Row);
             ToolTip tip = new ModernToolTip();
             tip.SetToolTip(install, L.T("WindowGrid beenden, auf die neue Version aktualisieren und neu starten"));
             foreach (DialogButton b in new DialogButton[] { check, install, page })
@@ -531,34 +534,34 @@ namespace WindowGrid
             }
         }
 
-        /// <summary>Knopf mit Symbol, Breite passt sich dem Text an (wie ModernButton in den anderen Programmen).</summary>
+        /// <summary>Knopf nach „Knopfgröße und Aussehen“ (ab 1.107, gezeichnet über ButtonStyle wie ModernButton):
+        /// unten 120 × 36 (Footer), in den Update-Zeilen wie in einer Kartenzeile 32 hoch, mindestens 96 (Row).</summary>
         private sealed class DialogButton : Button
         {
             private readonly float k;
-            private readonly AboutDialog _owner;
             private bool _hover, _down;
             private readonly bool _primary;
-            private readonly char _glyph;
+            private readonly string _glyph;
+            private readonly ButtonKind _kind;
 
             public DialogButton(string text, char glyph, bool primary, float scale, AboutDialog owner)
-                : this(text, glyph, primary, scale, owner, 40) { }
+                : this(text, glyph, primary, scale, owner, ButtonKind.Footer) { }
 
-            public DialogButton(string text, char glyph, bool primary, float scale, AboutDialog owner, int heightUnits)
+            public DialogButton(string text, char glyph, bool primary, float scale, AboutDialog owner, ButtonKind kind)
             {
                 k = scale;
-                _owner = owner;
+                _kind = kind;
                 Text = text;
-                _glyph = glyph;
+                _glyph = glyph == '\0' ? null : glyph.ToString();
                 _primary = primary;
                 SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
                 FlatStyle = FlatStyle.Flat;
                 FlatAppearance.BorderSize = 0;
-                Font = new Font("Segoe UI Semibold", 9.5f);
                 Cursor = Cursors.Hand;
                 AutoSize = false;
-                int tw = TextRenderer.MeasureText(Text, Font).Width;
-                int icon = _glyph == '\0' ? 0 : (int)(26 * k);
-                Size = new Size(tw + icon + (int)(36 * k), (int)(heightUnits * k));
+                int min = kind == ButtonKind.Row ? ButtonStyle.RowMinWidth : ButtonStyle.FooterMinWidth;
+                int h = kind == ButtonKind.Row ? ButtonStyle.RowHeight : ButtonStyle.FooterHeight;
+                Size = new Size(ButtonStyle.PreferredWidth(Text, _glyph, kind, k, min, false), (int)Math.Round(h * k));
             }
 
             protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
@@ -566,58 +569,14 @@ namespace WindowGrid
             protected override void OnMouseDown(MouseEventArgs e) { _down = true; Invalidate(); base.OnMouseDown(e); }
             protected override void OnMouseUp(MouseEventArgs e) { _down = false; Invalidate(); base.OnMouseUp(e); }
             protected override void OnEnabledChanged(EventArgs e) { Invalidate(); base.OnEnabledChanged(e); }
+            protected override void OnTextChanged(EventArgs e) { Invalidate(); base.OnTextChanged(e); }
             protected override bool ShowFocusCues { get { return false; } }
 
             protected override void OnPaint(PaintEventArgs e)
             {
                 Graphics g = e.Graphics;
-                g.Clear(Parent != null ? Parent.BackColor : _owner.BackColorUi);
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                RectangleF r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
-                bool dark = Theme.IsDark;
-                Color fill, text, border;
-                if (_primary && Enabled)
-                {
-                    // Akzentfarbe wie Windows 11: hell = etwas dunkler, dunkel = etwas heller
-                    Color baseColor = dark ? Theme.Blend(Theme.Accent, Color.White, 0.35f) : Theme.Blend(Theme.Accent, Color.Black, 0.12f);
-                    fill = _down ? Theme.Blend(baseColor, dark ? Color.Black : Color.White, 0.18f)
-                         : _hover ? Theme.Blend(baseColor, dark ? Color.White : Color.Black, 0.08f)
-                         : baseColor;
-                    text = Theme.ContrastText(fill);
-                    border = fill;
-                }
-                else
-                {
-                    Color card = _owner.CardColorUi;
-                    fill = !Enabled ? card
-                         : _down ? Theme.Blend(card, dark ? Color.White : Color.Black, 0.08f)
-                         : _hover ? Theme.Blend(card, dark ? Color.White : Color.Black, 0.04f)
-                         : card;
-                    text = Enabled ? _owner.TextColorUi : _owner.MutedColorUi;
-                    border = _owner.BorderColorUi;
-                }
-                using (GraphicsPath p = Theme.RoundRect(r, 6 * k))
-                {
-                    using (SolidBrush b = new SolidBrush(fill)) g.FillPath(b, p);
-                    using (Pen pen = new Pen(border)) g.DrawPath(pen, p);
-                }
-
-                int tw = TextRenderer.MeasureText(Text, Font).Width;
-                int icon = _glyph == '\0' ? 0 : (int)(26 * k);
-                int x = (Width - tw - icon) / 2;
-                if (_glyph != '\0')
-                {
-                    int gs = (int)(16 * k);
-                    Image img = MenuHelper.Glyph(_glyph, text, gs);
-                    if (img != null)
-                    {
-                        g.DrawImage(img, x, (Height - gs) / 2, gs, gs);
-                        img.Dispose();
-                    }
-                    x += icon;
-                }
-                TextRenderer.DrawText(g, Text, Font, new Rectangle(x, 0, tw + 2, Height), text,
-                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+                g.Clear(Parent != null ? Parent.BackColor : BackColor);
+                ButtonStyle.Paint(g, Size, Text, _glyph, _kind, k, _primary, Enabled, _hover, _down, false, false, false, Theme.Current);
             }
         }
     }

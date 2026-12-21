@@ -50,6 +50,7 @@ namespace WindowGrid
         private ContextMenuStrip _languageMenu;
         private ColorSwatch _swatch;
         private ModernButton _btnSave, _btnCancel;
+        private int _footW; // Breite der Fußknöpfe (beide gleich, mindestens 120)
         // Statuszeile links neben den Knöpfen (ab 1.105 nach „Info- und Statuszeilen“): Erfolg verschwindet nach 5 s,
         // Hinweise, Warnungen und Fehler bleiben stehen
         private StatusLine _error;
@@ -286,8 +287,11 @@ namespace WindowGrid
             zonesSub.Location = new Point(S(30), 0);
             _pages[3].Controls.Add(zonesSub);
             ModernButton zoneDefaults = new ModernButton();
+            zoneDefaults.Kind = ButtonKind.Row;
+            zoneDefaults.Glyph = "\uE7A7"; // Standard (Rückgängig)
             zoneDefaults.Text = L.T("Standardzonen");
-            zoneDefaults.Bounds = new Rectangle(cardX + cardW - S(140), S(2), S(140), S(30));
+            int zdW = zoneDefaults.PreferredWidth(_sc);
+            zoneDefaults.Bounds = new Rectangle(cardX + cardW - zdW, S(2), zdW, S(32));
             _pages[3].Controls.Add(zoneDefaults);
             Card zonesCard = MakeCard(_pages[3], null, new Rectangle(cardX, S(56), cardW, S(ZonesEditor.CardHeight)));
             _zones = new ZonesEditor(zonesCard, _sc);
@@ -341,15 +345,18 @@ namespace WindowGrid
             Card general = MakeCard(_pages[6], L.T("Allgemein"), new Rectangle(cardX, 0, cardW, r0 + 2 * rh + S(10)));
             _language = new ModernButton
             {
+                Kind = ButtonKind.Row,
                 HasDropDown = true,
                 AccessibleRole = AccessibleRole.ButtonDropDown,
-                Size = new Size(S(172), S(30))
+                Size = new Size(S(172), S(32))
             };
             _language.Click += delegate { ShowLanguageMenu(); };
             AddRow(general, L.T("Sprache"), L.T("Sprache der Oberfläche und der Anleitung"), _language, r0);
             ModernButton snapButton = new ModernButton();
+            snapButton.Kind = ButtonKind.Row;
+            snapButton.Glyph = "\uE772"; // Programm öffnen
             snapButton.Text = L.T("Öffnen …");
-            snapButton.Size = new Size(S(100), S(30));
+            snapButton.Size = new Size(snapButton.PreferredWidth(_sc), S(32));
             Label snapLabel = AddRow(general, L.T("Windows-Andocklayouts"), L.T("Windows-Leiste am oberen Rand ausschalten"), snapButton, r0 + rh);
             snapButton.Click += delegate { SnapBar.OpenWindowsSettings(); };
             _tips.SetToolTip(snapLabel,
@@ -376,8 +383,10 @@ namespace WindowGrid
             // Karte „Fenster“ (Regel „Fenstergröße und -position“): Größe des Einstellungsfensters zurücksetzen
             Card window = MakeCard(_pages[6], L.T("Fenster"), new Rectangle(cardX, updates.Bottom + S(16), cardW, r0 + rh + S(10)));
             ModernButton defaultSize = new ModernButton();
+            defaultSize.Kind = ButtonKind.Row;
+            defaultSize.Glyph = "\uE7A7"; // Wiederherstellen und Standard
             defaultSize.Text = L.T("Wiederherstellen");
-            defaultSize.Size = new Size(S(150), S(30));
+            defaultSize.Size = new Size(defaultSize.PreferredWidth(_sc), S(32));
             AddRow(window, L.T("Standardgröße wiederherstellen"), L.T("Fenster wieder in der ursprünglichen Größe anzeigen"), defaultSize, r0);
             defaultSize.Click += delegate { RestoreDefaultSize(); };
             // feste Reihenfolge der Karten (Einheitliche Anordnung): Allgemein, Start und Hintergrund, Fenster, Updates
@@ -388,8 +397,11 @@ namespace WindowGrid
 
             // ---------- Schaltflächen unter den Seiten (gelten für alle Seiten zusammen) ----------
             // "Abbrechen" links, "Speichern" (primär) ganz rechts, 10 Abstand; links davon die Statuszeile
-            _btnCancel = MakeButton(L.T("Abbrechen"), false, new Rectangle(0, 0, S(120), S(34)));
-            _btnSave = MakeButton(L.T("Speichern"), true, new Rectangle(0, 0, S(120), S(34)));
+            // Knopfgröße und Aussehen (ab 1.107): beide 120 × 36 (bei längerem Text gleich breit), „Speichern“ mit Diskette
+            _btnCancel = MakeButton(L.T("Abbrechen"), false, new Rectangle(0, 0, S(120), S(36)));
+            _btnSave = MakeButton(L.T("Speichern"), true, new Rectangle(0, 0, S(120), S(36)));
+            _btnSave.Glyph = "\uE74E";
+            _footW = ModernButton.SameWidth(_sc, _btnCancel, _btnSave);
             _content.Controls.Add(_btnCancel);
             _content.Controls.Add(_btnSave);
             _error = new StatusLine(_sc);
@@ -533,7 +545,7 @@ namespace WindowGrid
         {
             int navW = S(_original.NavPinned ? NavFull : NavCompact);
             int barH = _barShown ? S(64) : 0;
-            int contentH = barH + S(4) + S(PageH) + S(18) + S(34) + S(18);
+            int contentH = barH + S(4) + S(PageH) + S(18) + S(36) + S(18);
             return new Size(navW + S(ContentW), S(HeaderH) + contentH + S(FooterH));
         }
 
@@ -558,7 +570,7 @@ namespace WindowGrid
             int pagesTop = barH + S(4);
             int pageH = S(PageH) + eh;
             int by = pagesTop + pageH + S(18);
-            int contentH = by + S(34) + S(18);
+            int contentH = by + S(36) + S(18);
             int contentW = S(ContentW) + ew;
             int ox = ew / 2; // Spalte mit den Karten (ContentW) mittig im Inhaltsbereich
 
@@ -567,9 +579,9 @@ namespace WindowGrid
             _bar.Location = new Point(ox + S(28), 0);
             foreach (Panel page in _pages) page.Bounds = new Rectangle(ox, pagesTop, S(ContentW), pageH);
             int right = ox + S(ContentW) - S(28);
-            _btnSave.Bounds = new Rectangle(right - S(120), by, S(120), S(34));
-            _btnCancel.Bounds = new Rectangle(right - S(120) - S(10) - S(120), by, S(120), S(34));
-            _error.Bounds = new Rectangle(ox + S(28), by, _btnCancel.Left - S(12) - ox - S(28), S(34));
+            _btnSave.Bounds = new Rectangle(right - _footW, by, _footW, S(36));
+            _btnCancel.Bounds = new Rectangle(right - _footW - S(10) - _footW, by, _footW, S(36));
+            _error.Bounds = new Rectangle(ox + S(28), by, _btnCancel.Left - S(12) - ox - S(28), S(36));
 
             if (!maximized) SetClient(new Size(min.Width + ew, min.Height + eh), min);
 
@@ -1517,13 +1529,19 @@ namespace WindowGrid
             _sc = scale;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.ResizeRedraw | ControlStyles.SupportsTransparentBackColor, true);
+            // Knöpfe wie in einer Kartenzeile (32 hoch, mindestens 96, 12 Rand, 10 pt, Symbol links, 10 Abstand)
             Install.Text = L.T("Jetzt aktualisieren");
             Install.Primary = true;
+            Install.Glyph = "\uE896"; // Download
             Page.Text = L.T("Release-Seite");
+            Page.Glyph = "\uE71B";    // Link
             Later.Text = L.T("Später");
-            Install.Size = new Size(S(150), S(32));
-            Page.Size = new Size(S(116), S(32));
-            Later.Size = new Size(S(80), S(32));
+            Later.Glyph = "\uE823";   // Uhr (Vorschlag, nicht in der festen Liste)
+            foreach (ModernButton b in new[] { Install, Page, Later })
+            {
+                b.Kind = ButtonKind.Row;
+                b.Size = new Size(b.PreferredWidth(_sc), S(32));
+            }
             Controls.Add(Install);
             Controls.Add(Page);
             Controls.Add(Later);
@@ -1541,7 +1559,7 @@ namespace WindowGrid
             {
                 x -= b.Width;
                 b.Location = new Point(x, (Height - b.Height) / 2);
-                x -= S(8);
+                x -= S(10);
             }
         }
 

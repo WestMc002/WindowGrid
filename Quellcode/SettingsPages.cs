@@ -475,11 +475,12 @@ namespace WindowGrid
             card.Controls.Add(running);
 
             // Knöpfe der laufenden Programme, höchstens drei Zeilen
-            int x = S(18), y = S(158), rowH = S(36), rows = 1;
-            Font f = Theme.UiFont(13.5f * _sc, FontStyle.Regular);
+            // Knöpfe wie in einer Kartenzeile (32 hoch, 12 Rand, Symbol Plus links), ohne Mindestbreite, weil viele kurze
+            // Namen in eine Zeile passen sollen (Knopfgröße und Aussehen ab 1.107)
+            int x = S(18), y = S(158), rowH = S(42), rows = 1;
             foreach (string name in RunningPrograms())
             {
-                int w = TextRenderer.MeasureText(name, f).Width + S(24);
+                int w = ButtonStyle.PreferredWidth(name, "\uE710", ButtonKind.Row, _sc, 0, false);
                 if (x + w > cardW - S(18))
                 {
                     if (rows == 3) break;
@@ -488,14 +489,16 @@ namespace WindowGrid
                     y += rowH;
                 }
                 ModernButton b = new ModernButton();
+                b.Kind = ButtonKind.Row;
+                b.Glyph = "\uE710"; // Hinzufügen
                 b.Text = name;
-                b.Bounds = new Rectangle(x, y, w, S(30));
+                b.Bounds = new Rectangle(x, y, w, S(32));
                 string n = name;
                 b.Click += delegate { Add(n); };
                 card.Controls.Add(b);
-                x += w + S(8);
+                x += w + S(10);
             }
-            CardHeight = (int)Math.Ceiling((y + S(30) + S(18)) / _sc);
+            CardHeight = (int)Math.Ceiling((y + S(32) + S(18)) / _sc);
         }
 
         private int S(float v) { return (int)Math.Round(v * _sc); }

@@ -40,11 +40,17 @@ namespace WindowGrid
 
             // über der Karte: Erklärung links, „Neu“ und „Löschen“ rechts (wie „Standardzonen“ auf der Seite Schnellzonen)
             Label sub = PageUi.MakeLabel(L.T("Trennlinie ziehen, um benachbarte Zonen gemeinsam zu ändern. Zone anklicken, um sie auszuwählen."), 12.5f, false, true, _sc);
-            sub.MaximumSize = new Size(cardW - S(2 * 110 + 8 + 24 + 30), 0);
+            // Knöpfe wie in einer Kartenzeile (32 hoch, mindestens 96, Symbol links; Knopfgröße und Aussehen ab 1.107)
+            _delete = MakeButton(page, L.T("Löschen"), Rectangle.Empty);
+            _delete.Glyph = "\uE74D"; // Papierkorb
+            _new = MakeButton(page, L.T("Neu"), Rectangle.Empty);
+            _new.Glyph = "\uE710";    // Plus
+            int dw = _delete.PreferredWidth(_sc), nw = _new.PreferredWidth(_sc);
+            _delete.Bounds = new Rectangle(cardX + cardW - dw, S(2), dw, S(32));
+            _new.Bounds = new Rectangle(_delete.Left - S(10) - nw, S(2), nw, S(32));
+            sub.MaximumSize = new Size(Math.Max(S(200), _new.Left - S(24) - S(30)), 0);
             sub.Location = new Point(S(30), 0);
             page.Controls.Add(sub);
-            _delete = MakeButton(page, L.T("Löschen"), new Rectangle(cardX + cardW - S(110), S(2), S(110), S(30)));
-            _new = MakeButton(page, L.T("Neu"), new Rectangle(_delete.Left - S(8) - S(110), S(2), S(110), S(30)));
             _new.Click += delegate { NewLayout(); };
             _delete.Click += delegate { DeleteLayout(); };
 
@@ -96,24 +102,40 @@ namespace WindowGrid
 
             int x = pad;
             _splitCol = MakeButton(card, L.T("Spalte teilen"), Rectangle.Empty);
+            _splitCol.Glyph = "\uE784"; // senkrechte Striche (Vorschlag, nicht in der festen Liste)
             _splitRow = MakeButton(card, L.T("Zeile teilen"), Rectangle.Empty);
+            _splitRow.Glyph = "\uE76F"; // waagerechte Striche (Vorschlag, nicht in der festen Liste)
             _remove = MakeButton(card, L.T("Zone entfernen"), Rectangle.Empty);
-            foreach (ModernButton b in new[] { _splitCol, _splitRow, _remove })
-            {
-                int bw = Math.Max(S(110), TextRenderer.MeasureText(b.Text, font).Width + S(32));
-                b.Bounds = new Rectangle(x, y, bw, S(32));
-                x += bw + S(8);
-            }
+            _remove.Glyph = "\uE74D";   // Papierkorb (Entfernen)
             _splitCol.Click += delegate { SplitColumn(); };
             _splitRow.Click += delegate { SplitRow(); };
             _remove.Click += delegate { RemoveZone(); };
             // Schnellzone rechtsbündig in derselben Zeile
-            _quick = MakeButton(card, "", new Rectangle(cardW - pad - S(150), y, S(150), S(32)));
+            // Auswahl der Schnellzone schmaler (zeigt nur 1–9 bzw. „keine“), damit Teilen/Entfernen mit Text Platz haben
+            _quick = MakeButton(card, "", new Rectangle(cardW - pad - S(112), y, S(112), S(32)));
             _quick.HasDropDown = true;
             _quick.AccessibleRole = AccessibleRole.ButtonDropDown;
             _quick.Click += delegate { ShowQuickMenu(); };
             int w3 = TextRenderer.MeasureText(L.T("Schnellzone"), font).Width + S(12);
             MakeText(card, L.T("Schnellzone"), new Rectangle(_quick.Left - w3, y, w3, S(32)));
+            // Teilen/Entfernen nach Text breit; reicht der Platz bis „Schnellzone“ nicht (z. B. längere Übersetzung),
+            // nur die Symbole zeigen, der Name steht dann im Tooltip
+            ModernButton[] zoneButtons = { _splitCol, _splitRow, _remove };
+            int room = _quick.Left - w3 - S(12) - pad, need = 2 * S(10);
+            foreach (ModernButton b in zoneButtons) need += b.PreferredWidth(_sc);
+            bool iconsOnly = need > room;
+            foreach (ModernButton b in zoneButtons)
+            {
+                if (iconsOnly)
+                {
+                    if (tips != null) tips.SetToolTip(b, b.Text);
+                    b.AccessibleName = b.Text;
+                    b.Kind = ButtonKind.Icon;
+                }
+                int bw = iconsOnly ? S(32) : b.PreferredWidth(_sc);
+                b.Bounds = new Rectangle(x, y, bw, S(32));
+                x += bw + S(10);
+            }
 
             _canvas.SelectionChanged += delegate { UpdateControls(); };
             _canvas.LayoutChanged += delegate { UpdateControls(); };
@@ -178,6 +200,7 @@ namespace WindowGrid
         private static ModernButton MakeButton(Control parent, string text, Rectangle bounds)
         {
             ModernButton b = new ModernButton();
+            b.Kind = ButtonKind.Row;
             b.Text = text;
             if (!bounds.IsEmpty) b.Bounds = bounds;
             parent.Controls.Add(b);
