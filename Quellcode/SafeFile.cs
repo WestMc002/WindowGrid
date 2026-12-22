@@ -31,7 +31,7 @@ namespace WindowGrid
     /// Ordner funktionieren.
     ///
     /// Grundlage: WindowGrid 1.111; CopyAccess und kurze Namen aus RDP Pilot 1.83; Profilordner und Anlegen mehrerer Ebenen aus
-    /// Profil Pilot 1.38. Fehler in dieser Datei an den Master-Chat melden, damit alle Programme dieselbe Korrektur bekommen.
+    /// Profil Pilot 1.38. Stand der Vorlage: 22.12.2026 17:15 (CreateNewFile ergänzt). Fehler in dieser Datei an den Master-Chat melden, damit alle Programme dieselbe Korrektur bekommen.
     /// </summary>
     internal static class SafeFile
     {
@@ -269,6 +269,29 @@ namespace WindowGrid
                     byte[] b = new UTF8Encoding(false).GetBytes(text);
                     fs.Write(b, 0, b.Length);
                 }
+            }
+        }
+
+        /// <summary>
+        /// Neue Datei anlegen und offen zurückgeben (z. B. Laufprotokoll, das während eines Laufs offen bleibt). Geschrieben wird
+        /// nur über diesen Handle, die Datei wird nie noch einmal über den Pfad geöffnet. Gibt es sie schon, schlägt es fehl.
+        /// Andere Programme können sie währenddessen lesen, aber nicht ändern, umbenennen oder löschen.
+        /// </summary>
+        internal static FileStream CreateNewFile(string path, bool check = true)
+        {
+            string full = Path.GetFullPath(path);
+            using (var folder = new Folder(Path.GetDirectoryName(full), check, check))
+            {
+                SafeFileHandle h = folder.Open(Path.GetFileName(full), GenericRead | GenericWrite, ShareRead, NtCreate, 0);
+                bool ok = false;
+                try
+                {
+                    folder.Verify(h);
+                    var fs = new FileStream(h, FileAccess.ReadWrite, 4096);
+                    ok = true;
+                    return fs;
+                }
+                finally { if (!ok) h.Dispose(); }
             }
         }
 
