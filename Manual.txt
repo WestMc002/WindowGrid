@@ -263,6 +263,9 @@ there automatically at the first start. If it is larger than 1 MB, it is not mov
 and stays unchanged at its previous location.
 Errors (e.g. during an update or autostart) are written by WindowGrid to
 "%LOCALAPPDATA%\WindowGrid\Fehler.log".
+If the settings file cannot be read or is damaged, WindowGrid asks at startup:
+"Continue without saving" (default values, the file stays unchanged until restart),
+"Start over" (the old file is kept as WindowGrid-alt-<date>.ini) or "Exit".
 
 Building
 --------

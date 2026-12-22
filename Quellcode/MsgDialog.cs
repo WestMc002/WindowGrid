@@ -66,6 +66,25 @@ namespace WindowGrid
                 return System.Windows.Forms.MessageBox.Show(owner, text, AppInfo.Name, buttons, icon, def);
             }
         }
+
+        /// <summary>Rückfrage mit eigenen Knopftexten (2 oder 3), liefert den Index. Esc, X und ein Fehler beim Anzeigen
+        /// gelten als die Vorauswahl.</summary>
+        public static int Choose(string text, MessageBoxIcon icon, string[] labels, int def)
+        {
+            try
+            {
+                using (MsgDialog d = new MsgDialog(text, icon, labels, def))
+                {
+                    d.ShowDialog();
+                    return d.Choice;
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Write("Rückfrage", ex);
+                return def;
+            }
+        }
     }
 
     /// <summary>Meldungs- und Rückfragefenster im Programmdesign (hell/dunkel, Akzentfarbe, Programmschaltflächen).</summary>
@@ -81,7 +100,16 @@ namespace WindowGrid
         private Rectangle _signRect;
         private bool _chosen; // Schaltfläche oder Esc gewählt (sonst wurde mit X geschlossen)
 
+        /// <summary>Index des gewählten Knopfs bei eigenen Knopftexten.</summary>
+        public int Choice { get; private set; }
+
         public MsgDialog(string text, MessageBoxButtons buttons, MessageBoxIcon icon, MessageBoxDefaultButton def, bool standalone)
+            : this(text, buttons, icon, def == MessageBoxDefaultButton.Button3 ? 2 : def == MessageBoxDefaultButton.Button2 ? 1 : 0, standalone, null) { }
+
+        public MsgDialog(string text, MessageBoxIcon icon, string[] labels, int def)
+            : this(text, MessageBoxButtons.OK, icon, def, true, labels) { }
+
+        private MsgDialog(string text, MessageBoxButtons buttons, MessageBoxIcon icon, int index, bool standalone, string[] labels)
         {
             using (Graphics g = CreateGraphics()) k = g.DpiX / 96f;
             Palette p = Theme.Current;
@@ -111,7 +139,18 @@ namespace WindowGrid
             }
 
             // Schaltflächen in Windows-Reihenfolge; Esc bzw. X wie bei Windows
-            switch (buttons)
+            if (labels != null)
+            {
+                Choice = index;
+                _escapeResult = DialogResult.Cancel;
+                for (int i = 0; i < labels.Length; i++)
+                {
+                    int n = i;
+                    AddButton(labels[i], DialogResult.OK);
+                    _buttons[i].Click += delegate { Choice = n; };
+                }
+            }
+            else switch (buttons)
             {
                 case MessageBoxButtons.OKCancel:
                     AddButton("OK", DialogResult.OK); AddButton(L.T("Abbrechen"), DialogResult.Cancel);
@@ -132,7 +171,6 @@ namespace WindowGrid
                     AddButton("OK", DialogResult.OK);
                     _escapeResult = DialogResult.OK; break;
             }
-            int index = def == MessageBoxDefaultButton.Button3 ? 2 : def == MessageBoxDefaultButton.Button2 ? 1 : 0;
             _default = _buttons[Math.Min(index, _buttons.Count - 1)];
             _default.Primary = true; // Vorauswahl hervorgehoben, hat den Fokus, Enter löst sie aus
 

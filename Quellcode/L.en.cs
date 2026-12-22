@@ -330,6 +330,16 @@ namespace WindowGrid
                 { "Wiederherstellen", "Restore" },
                 { "Standardgröße wiederherstellen", "Restore default size" },
                 { "Fenster wieder in der ursprünglichen Größe anzeigen", "Show the window at its original size again" },
+                { "Die Datei ist beschädigt oder enthält keine WindowGrid-Einstellungen.", "The file is damaged or does not contain WindowGrid settings." },
+                { "Die Datei kann nicht gelesen werden: {0}", "The file cannot be read: {0}" },
+                { "Die Einstellungen können nicht geladen werden.", "The settings cannot be loaded." },
+                { "„Ohne Speichern weiter“: WindowGrid läuft mit Standardwerten, die Datei bleibt unverändert und wird bis zum Neustart nicht geschrieben.", "“Continue without saving”: WindowGrid runs with default values, the file stays unchanged and is not written until restart." },
+                { "„Neu beginnen“: WindowGrid beginnt mit Standardwerten, die alte Datei bleibt als Kopie im selben Ordner.", "“Start over”: WindowGrid starts with default values, the old file is kept as a copy in the same folder." },
+                { "Neu beginnen", "Start over" },
+                { "Ohne Speichern weiter", "Continue without saving" },
+                { "Die alte Datei konnte nicht umbenannt werden: {0}", "The old file could not be renamed: {0}" },
+                { "Nicht gespeichert – die Einstellungsdatei ist nicht lesbar und wird bis zum Neustart nicht geschrieben.", "Not saved – the settings file cannot be read and is not written until restart." },
+                { "Der Ordner ist umgeleitet: {0}", "The folder is redirected: {0}" },
             };
         }
     }

@@ -5,7 +5,6 @@
 
 using System;
 using System.IO;
-using System.Text;
 
 namespace WindowGrid
 {
@@ -31,22 +30,11 @@ namespace WindowGrid
                 lock (Gate)
                 {
                     Directory.CreateDirectory(Settings.DataDirectory);
-                    string path = FilePath;
-                    try
-                    {
-                        // ab 256 KB nicht einlesen und kürzen, sondern in Fehler.alt.log umbenennen
-                        FileInfo fi = new FileInfo(path);
-                        if (fi.Exists && fi.Length > MaxBytes)
-                        {
-                            string old = Path.Combine(Settings.DataDirectory, "Fehler.alt.log");
-                            if (File.Exists(old)) File.Delete(old);
-                            File.Move(path, old);
-                        }
-                    }
-                    catch { }
                     string line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + AppInfo.Version + "  " + area + ": " +
                         (text ?? "").Replace("\r\n", " | ").Replace('\n', ' ').Replace('\r', ' ');
-                    File.AppendAllText(path, line + Environment.NewLine, new UTF8Encoding(false));
+                    // Ordner prüfen, ab 256 KB in Fehler.alt.log umbenennen und anhängen – alles über denselben Ordner-Handle,
+                    // als Administrator nie in einem umgeleiteten Ordner (Befund P3)
+                    SafeFile.Append(FilePath, line + Environment.NewLine, MaxBytes, "Fehler.alt.log");
                 }
             }
             catch { }

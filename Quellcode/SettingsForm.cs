@@ -1114,7 +1114,9 @@ namespace WindowGrid
             bool autoChanged = autoWanted != _autostartLoaded;
             if (!_edit.Save())
             {
-                SetStatus(L.T("Die Einstellungen konnten nicht gespeichert werden."), StatusKind.Error);
+                SetStatus(Settings.LoadProblem != null
+                    ? L.T("Nicht gespeichert – die Einstellungsdatei ist nicht lesbar und wird bis zum Neustart nicht geschrieben.")
+                    : L.T("Die Einstellungen konnten nicht gespeichert werden."), StatusKind.Error);
                 return;
             }
             _original.CopyFrom(_edit);
@@ -1534,7 +1536,7 @@ namespace WindowGrid
             Install.Primary = true;
             Install.Glyph = "\uE896"; // Download
             Page.Text = L.T("Release-Seite");
-            Page.Glyph = "\uE71B";    // Link
+            Page.Glyph = "\uE774";    // Globus
             Later.Text = L.T("Später");
             Later.Glyph = "\uE823";   // Uhr (Vorschlag, nicht in der festen Liste)
             foreach (ModernButton b in new[] { Install, Page, Later })

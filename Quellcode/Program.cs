@@ -121,10 +121,39 @@ namespace WindowGrid
                 };
                 // /tray: nach dem Update nur im Infobereich starten (Fenster war vorher zu)
                 bool tray = Array.Exists(args, a => string.Equals(a, "/tray", StringComparison.OrdinalIgnoreCase));
-                Application.Run(new TrayContext(afterUpdate, tray));
+                Settings settings = LoadSettings();
+                if (settings == null) return 0; // „Beenden“
+                Application.Run(new TrayContext(afterUpdate, tray, settings));
                 GC.KeepAlive(mutex);
             }
             return 0;
+        }
+
+        /// <summary>
+        /// Einstellungen laden (Regel „Eigene Einstellungs- und Datendateien laden“, ab 1.110). Ist die Datei vorhanden, aber
+        /// nicht lesbar, fragt WindowGrid; ohne ausdrückliches „Neu beginnen“ wird sie bis zum Neustart nicht geschrieben.
+        /// Rückgabe: null = beenden.
+        /// </summary>
+        private static Settings LoadSettings()
+        {
+            Settings settings = Settings.Load();
+            if (Settings.LoadProblem == null) return settings;
+            int c = MessageBox.Choose(L.T("Die Einstellungen können nicht geladen werden.") + "\n" + Settings.LoadProblem +
+                "\n\n" + Settings.CurrentPath + "\n\n" +
+                L.T("„Ohne Speichern weiter“: WindowGrid läuft mit Standardwerten, die Datei bleibt unverändert und wird bis zum Neustart nicht geschrieben.") + "\n" +
+                L.T("„Neu beginnen“: WindowGrid beginnt mit Standardwerten, die alte Datei bleibt als Kopie im selben Ordner."),
+                MessageBoxIcon.Warning, new[] { L.T("Neu beginnen"), L.T("Ohne Speichern weiter"), L.T("Beenden") }, 1);
+            if (c == 2) return null;
+            if (c == 0)
+            {
+                try { return Settings.StartOver(); }
+                catch (Exception ex)
+                {
+                    Log.Write("Einstellungen laden", ex);
+                    MessageBox.Show(L.F("Die alte Datei konnte nicht umbenannt werden: {0}", ex.Message), "WindowGrid", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+            return settings;
         }
     }
 }

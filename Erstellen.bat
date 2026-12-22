@@ -107,7 +107,7 @@ IF ERRORLEVEL 1 (ECHO Hinweis: Screenshots fehlgeschlagen - siehe Screenshots\Fe
 :NOSHOTS
 
 REM Release-Paket fuer GitHub: ZIP (EXE, Anleitung.txt und Manual.txt) und signiertes Manifest im Ordner
-REM Release (Schluessel und Skript in ..\Globale Signatur, frueher ..\Signatur). Nach J bei den Screenshots ohne
+REM Release (Schluessel und Skript in ..\Globale Signatur). Nach J bei den Screenshots ohne
 REM weitere Frage, sonst nur auf Nachfrage: ohne Antwort nach 10 Sekunden Nein, bei
 REM /nopause nie. Ein aelteres Paket wird ersetzt.
 IF /I "%~1"=="/nopause" GOTO :NOPAKET
@@ -125,7 +125,6 @@ IF NOT EXIST "%PAKETDIR%\" MKDIR "%PAKETDIR%"
 powershell -NoProfile -Command "Compress-Archive -LiteralPath '%EXE%','Anleitung.txt','Manual.txt' -DestinationPath '%PAKETDIR%\%PAKETNAME%' -Force"
 IF ERRORLEVEL 1 GOTO :ERR_PAKET
 SET "SIGNIEREN=%~dp0..\Globale Signatur\Signieren.ps1"
-IF NOT EXIST "%SIGNIEREN%" SET "SIGNIEREN=%~dp0..\Signatur\Signieren.ps1"
 powershell -NoProfile -ExecutionPolicy Bypass -File "%SIGNIEREN%" -Programm "%NAME%" -Version "%SHORTVER%" -Paket "%PAKETDIR%\%PAKETNAME%"
 IF ERRORLEVEL 1 GOTO :ERR_PAKET
 ECHO Release-Paket erstellt und signiert: Release\%PAKETNAME%

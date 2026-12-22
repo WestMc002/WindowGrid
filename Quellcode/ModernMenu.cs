@@ -496,7 +496,7 @@ namespace WindowGrid
         public const char Shield = '\uEA18';
         public const char Completed = '\uE930';
         public const char Warning = '\uE7BA';
-        public const char Link = '\uE71B';
+        public const char Globe = '\uE774'; // Release-Seite
 
         private static string IconFont()
         {

@@ -283,8 +283,8 @@ namespace WindowGrid
         /// Übernimmt eine WindowGrid.ini vom früheren Ort nach %LOCALAPPDATA%\WindowGrid und löscht die alte Datei,
         /// damit es nur noch eine gibt. Ab 1.89 wird die Altdatei zuerst begrenzt gelesen (ein Öffnen, höchstens 1 MB):
         /// Ist sie größer, bleibt sie unverändert am alten Ort und wird nicht übernommen (vorher wurde sie vollständig
-        /// kopiert und gelöscht und erst danach beim Laden abgelehnt). Geschrieben wird genau der gelesene Inhalt in
-        /// eine temporäre Datei, die dann den Namen WindowGrid.ini bekommt; gelöscht wird das Original erst danach.
+        /// kopiert und gelöscht und erst danach beim Laden abgelehnt). Geschrieben wird genau der gelesene Inhalt über
+        /// SafeFile; gelöscht wird das Original erst danach.
         /// Klappt das Übernehmen nicht, wird die alte Datei weiter gelesen.
         /// </summary>
         private static string MigrateOldFile()
@@ -293,37 +293,26 @@ namespace WindowGrid
             {
                 if (!File.Exists(old)) continue;
                 byte[] data;
-                try { data = SafeIo.ReadBytes(old, 1024 * 1024); }
+                // nicht lesbar oder zu groß: nicht übernehmen; Load liest sie dann selbst, meldet den Grund und sperrt das Speichern
+                try { data = ReadRetry(old); }
                 catch (Exception ex)
                 {
                     Log.Write("Einstellungen übernehmen", ex);
-                    continue;
+                    return old;
                 }
-                if (data == null)
-                {
-                    Log.Write("Einstellungen übernehmen", "Eine frühere WindowGrid.ini ist größer als 1 MB – nicht übernommen, sie bleibt unverändert am bisherigen Ort.");
-                    continue;
-                }
-                string temp = null;
+                // zu groß oder keine WindowGrid.ini: ebenso (nie fremden Inhalt in den Datenordner kopieren)
+                if (data == null || !IsSettingsText(Encoding.UTF8.GetString(data))) return old;
                 try
                 {
                     Directory.CreateDirectory(DataDirectory);
-                    temp = Path.Combine(DataDirectory, "WindowGrid.ini." + Guid.NewGuid().ToString("N") + ".tmp");
-                    using (FileStream fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                    {
-                        fs.Write(data, 0, data.Length);
-                        fs.Flush(true);
-                    }
-                    File.Move(temp, DataPath); // schlägt fehl, wenn es WindowGrid.ini inzwischen gibt – nichts überschreiben
-                    temp = null;
+                    SafeFile.WriteBytes(DataPath, data, false, true); // schlägt fehl, wenn es WindowGrid.ini inzwischen gibt – nichts überschreiben
                 }
                 catch (Exception ex)
                 {
                     Log.Write("Einstellungen übernehmen", ex);
-                    if (temp != null) try { File.Delete(temp); } catch { }
                     return File.Exists(DataPath) ? DataPath : old;
                 }
-                try { File.Delete(old); } catch { } // z. B. Ordner ohne Schreibrechte: alte Datei bleibt, wird aber nicht mehr gelesen
+                try { SafeFile.DeleteFile(old); } catch { } // z. B. Ordner ohne Schreibrechte: alte Datei bleibt, wird aber nicht mehr gelesen
                 return DataPath;
             }
             return null;
@@ -339,21 +328,88 @@ namespace WindowGrid
                 return fresh;
             }
             _filePath = path;
-            Settings s = new Settings();
+            string reason;
             try
             {
-                string text = ReadLimited(path);
-                if (text == null) Log.Write("Einstellungen laden", "Die Einstellungsdatei ist größer als 1 MB und wird nicht gelesen.");
-                else s.ParseText(text);
+                byte[] data = ReadRetry(path);
+                if (data == null) reason = L.T("Die Datei ist zu groß.");
+                else
+                {
+                    string text;
+                    using (StreamReader r = new StreamReader(new MemoryStream(data), Encoding.UTF8, true)) text = r.ReadToEnd();
+                    if (IsSettingsText(text))
+                    {
+                        Settings s = new Settings();
+                        s.ParseText(text);
+                        return s;
+                    }
+                    reason = L.T("Die Datei ist beschädigt oder enthält keine WindowGrid-Einstellungen.");
+                }
             }
-            catch (Exception ex) { Log.Write("Einstellungen laden", ex); }
-            return s;
+            catch (Exception ex) { reason = L.F("Die Datei kann nicht gelesen werden: {0}", ex.Message); }
+            LoadProblem = reason;
+            Log.Write("Einstellungen laden", path + ": " + reason + " Die Datei wird bis zum Neustart nicht geschrieben.");
+            Settings defaults = new Settings();
+            defaults.FirstRun = false; // kein erster Start, nur nicht lesbar
+            return defaults;
+        }
+
+        /// <summary>
+        /// Grund, warum die vorhandene Einstellungsdatei nicht geladen wurde (Regel „Eigene Einstellungs- und Datendateien
+        /// laden“, ab 1.110); null = alles in Ordnung. Solange er gesetzt ist, schreibt Save nichts (auch nicht nebenbei) und
+        /// außerhalb der Datei bleibt alles, wie es ist (Autostart, alte Aufgabe, Andocklayouts, automatische Updates).
+        /// </summary>
+        public static string LoadProblem { get; private set; }
+
+        /// <summary>Tatsächlich verwendete Einstellungsdatei (auch ein früherer Ort).</summary>
+        public static string CurrentPath { get { return _filePath ?? DataPath; } }
+
+        /// <summary>
+        /// „Neu beginnen“ (nur nach ausdrücklicher Bestätigung): Die nicht lesbare Datei wird umbenannt und bleibt als
+        /// WindowGrid-alt-&lt;Datum&gt;.ini im selben Ordner; danach gelten Standardwerte und es wird wieder gespeichert.
+        /// </summary>
+        public static Settings StartOver()
+        {
+            string path = CurrentPath;
+            string stem = Path.Combine(Path.GetDirectoryName(path),
+                "WindowGrid-alt-" + DateTime.Now.ToString("yyyy-MM-dd-HHmmss", CultureInfo.InvariantCulture));
+            string copy = stem + ".ini";
+            for (int i = 2; File.Exists(copy); i++) copy = stem + "-" + i.ToString(CultureInfo.InvariantCulture) + ".ini";
+            if (File.Exists(path)) SafeFile.RenameFile(path, Path.GetFileName(copy));
+            Log.Write("Einstellungen laden", "Neu begonnen, alte Datei: " + copy);
+            LoadProblem = null;
+            _filePath = null;
+            return new Settings();
+        }
+
+        /// <summary>Datei lesen (höchstens MaxFile, sonst null); ist sie gerade gesperrt, bis zu 1 s lang wiederholen.</summary>
+        private static byte[] ReadRetry(string path)
+        {
+            for (int i = 0; ; i++)
+            {
+                try { return SafeIo.ReadBytes(path, MaxFile); }
+                catch (Exception ex)
+                {
+                    if (i >= 9 || !(ex is IOException || ex is UnauthorizedAccessException)) throw;
+                }
+                System.Threading.Thread.Sleep(100);
+            }
+        }
+
+        /// <summary>Gleiche Grenze beim Lesen und Schreiben, damit nie eine Datei entsteht, die danach nicht mehr lesbar ist.</summary>
+        private const int MaxFile = 1024 * 1024;
+
+        /// <summary>Jede WindowGrid.ini (seit der ersten Version) enthält diese beiden Einträge.</summary>
+        private static bool IsSettingsText(string text)
+        {
+            return text.IndexOf("[Raster]", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                   text.IndexOf("Spalten", StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
         /// <summary>Einstellungsdatei mit einem einzigen Öffnen und höchstens 1 MB lesen; null, wenn sie größer ist.</summary>
         private static string ReadLimited(string path)
         {
-            return SafeIo.ReadText(path, 1024 * 1024);
+            return SafeIo.ReadText(path, MaxFile);
         }
 
         /// <summary>Einstellungen aus einer anderen Datei lesen (Import). null, wenn die Datei keine WindowGrid.ini ist.</summary>
@@ -364,9 +420,7 @@ namespace WindowGrid
                 // Datei von außen: einmal öffnen, höchstens 1 MB lesen (eine WindowGrid.ini hat nur wenige KB)
                 // und genau diesen Text prüfen und einlesen
                 string text = ReadLimited(path);
-                if (text == null) return null;
-                if (text.IndexOf("[Raster]", StringComparison.OrdinalIgnoreCase) < 0 ||
-                    text.IndexOf("Spalten", StringComparison.OrdinalIgnoreCase) < 0) return null;
+                if (text == null || !IsSettingsText(text)) return null;
                 Settings s = new Settings();
                 s.ParseText(text);
                 s.FirstRun = false;
@@ -514,6 +568,7 @@ namespace WindowGrid
 
         public bool Save()
         {
+            if (LoadProblem != null) return false; // nicht lesbare Datei bis zum Neustart nicht anfassen
             string text = ToIni();
             string[] targets = _filePath != null && _filePath != DataPath ? new[] { DataPath, _filePath } : new[] { DataPath };
             Exception last = null;
@@ -522,7 +577,7 @@ namespace WindowGrid
                 try
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(t));
-                    WriteAtomic(t, text);
+                    WriteAtomic(t, text, true);
                     _filePath = t;
                     return true;
                 }
@@ -535,43 +590,20 @@ namespace WindowGrid
         /// <summary>Einstellungen in eine andere Datei schreiben (Export).</summary>
         public void SaveTo(string path)
         {
-            WriteAtomic(path, ToIni(false));
+            WriteAtomic(path, ToIni(false), false); // Ziel vom Benutzer gewählt (auch Netzlaufwerk oder umgeleiteter Ordner)
         }
 
         /// <summary>
-        /// Datei sicher schreiben (Befund P3): erst vollständig in eine temporäre Datei im Zielordner, dann eine vorhandene
-        /// Datei per File.Replace atomar ersetzen bzw. die neue per File.Move einsetzen. Bricht das Schreiben ab oder geht
-        /// das Ersetzen nicht, bleibt die bisherige Datei unverändert und die Ausnahme geht an den Aufrufer; die temporäre
-        /// Datei wird in jedem Fall entfernt.
+        /// Datei sicher schreiben (Befund P3, seit 1.110 über SafeFile): vollständig in eine neue Hilfsdatei im Zielordner, dann
+        /// über denselben Handle in einem Schritt ersetzen. Bricht das Schreiben ab oder geht das Ersetzen nicht, bleibt die
+        /// bisherige Datei unverändert und die Ausnahme geht an den Aufrufer. Mit checkFolder (automatisches Speichern) schreibt
+        /// WindowGrid als Administrator nie in einen umgeleiteten Ordner (Befund P2).
         /// </summary>
-        private static void WriteAtomic(string path, string text)
+        private static void WriteAtomic(string path, string text, bool checkFolder)
         {
-            string full = Path.GetFullPath(path);
-            string dir = Path.GetDirectoryName(full);
-            string temp = Path.Combine(dir, Path.GetFileName(full) + "." + Guid.NewGuid().ToString("N") + ".tmp");
             byte[] data = new UTF8Encoding(false).GetBytes(text);
-            try
-            {
-                using (FileStream fs = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    fs.Write(data, 0, data.Length);
-                    fs.Flush(true);
-                }
-                if (File.Exists(full))
-                {
-                    // Ohne Ausweichweg: kann das Dateisystem nicht atomar ersetzen (z. B. manche Netzlaufwerke), schlägt das
-                    // Speichern fehl und die bestehende Datei bleibt erhalten (Speichern bzw. Export meldet den Fehler).
-                    File.Replace(temp, full, null, true);
-                }
-                else
-                {
-                    File.Move(temp, full);
-                }
-            }
-            finally
-            {
-                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
-            }
+            if (data.Length > MaxFile) throw new IOException(L.T("Die Datei ist zu groß."));
+            SafeFile.WriteBytes(path, data, true, checkFolder);
         }
 
         /// <summary>Inhalt der WindowGrid.ini.</summary>

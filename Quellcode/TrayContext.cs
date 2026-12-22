@@ -53,17 +53,16 @@ namespace WindowGrid
             return new TrayContext(settings, appIcon)._menu;
         }
 
-        public TrayContext() : this(false, false) { }
-
         /// <param name="afterUpdate">Neustart durch das Update-Skript (--nach-update): Ergebnis anzeigen.</param>
         /// <param name="trayOnly">Nach dem Update nur im Infobereich (/tray); sonst wieder die Einstellungen öffnen.</param>
-        public TrayContext(bool afterUpdate, bool trayOnly)
+        /// <param name="settings">Geladene Einstellungen (Program lädt sie und fragt nach, wenn die Datei nicht lesbar ist).</param>
+        public TrayContext(bool afterUpdate, bool trayOnly, Settings settings)
         {
             _invoker = new Control();
             IntPtr h = _invoker.Handle;
             GC.KeepAlive(h);
 
-            _settings = Settings.Load();
+            _settings = settings;
             L.Set(_settings.Language);
             _appIcon = LoadIcon(32);
             _trayIcon = LoadIcon(SystemInformation.SmallIconSize.Width);
@@ -71,9 +70,13 @@ namespace WindowGrid
 
             _engine = new GridEngine(_settings);
             _engine.Start();
-            SnapBar.Cleanup(_settings); // Änderung einer früheren Version einmalig zurücksetzen
-            Autostart.UpdateMovedPath(); // Programmordner verschoben: Autostart auf den neuen Pfad umstellen
-            if (!Demo.Active && !_settings.KeepOldTask) CheckOldTask();
+            // Einstellungen nicht lesbar: nichts außerhalb der Datei nach Standardwerten ändern
+            if (Settings.LoadProblem == null)
+            {
+                SnapBar.Cleanup(_settings); // Änderung einer früheren Version einmalig zurücksetzen
+                Autostart.UpdateMovedPath(); // Programmordner verschoben: Autostart auf den neuen Pfad umstellen
+                if (!Demo.Active && !_settings.KeepOldTask) CheckOldTask();
+            }
             _engine.ElevatedWindowDragged += OnElevatedWindowDragged;
 
             _menu = new ContextMenuStrip();
@@ -159,7 +162,7 @@ namespace WindowGrid
             {
                 bool atStart = _updateTimer.Interval != 6 * 60 * 60 * 1000;
                 _updateTimer.Interval = 6 * 60 * 60 * 1000;
-                if (Demo.Active || !_settings.UpdateCheck) return;
+                if (Demo.Active || !_settings.UpdateCheck || Settings.LoadProblem != null) return;
                 if (atStart || Updater.Due(_settings))
                     Updater.CheckAsync(_settings, _invoker, false, delegate { TryAutoUpdate(); });
             };
@@ -225,7 +228,7 @@ namespace WindowGrid
         /// </summary>
         private void TryAutoUpdate()
         {
-            if (Demo.Active || !_settings.UpdateCheck || !_settings.AutoInstall) return;
+            if (Demo.Active || !_settings.UpdateCheck || !_settings.AutoInstall || Settings.LoadProblem != null) return;
             // läuft WindowGrid mit Administratorrechten: mit normalen Rechten neu starten und dort installieren
             // (nie nach „--aktualisieren“, damit sich nichts im Kreis startet)
             bool restart = !Program.InstallNow && Updater.OnlyElevationBlocks();

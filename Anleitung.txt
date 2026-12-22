@@ -263,6 +263,9 @@ ersten Start automatisch dorthin übernommen. Ist sie größer als 1 MB, wird si
 übernommen und bleibt unverändert am bisherigen Ort.
 Fehler (z. B. beim Update oder beim Autostart) schreibt WindowGrid in
 "%LOCALAPPDATA%\WindowGrid\Fehler.log".
+Ist die Einstellungsdatei nicht lesbar oder beschädigt, fragt WindowGrid beim Start:
+"Ohne Speichern weiter" (Standardwerte, die Datei bleibt bis zum Neustart unverändert),
+"Neu beginnen" (die alte Datei bleibt als WindowGrid-alt-<Datum>.ini) oder "Beenden".
 
 Erstellen
 ---------

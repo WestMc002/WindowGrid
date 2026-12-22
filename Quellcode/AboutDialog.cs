@@ -302,7 +302,7 @@ namespace WindowGrid
 
             DialogButton check = new DialogButton(L.T("Jetzt prüfen"), MenuHelper.Refresh, false, k, this, ButtonKind.Row);
             DialogButton install = new DialogButton(L.T("Aktualisieren"), MenuHelper.Download, true, k, this, ButtonKind.Row);
-            DialogButton page = new DialogButton(L.T("Release-Seite"), MenuHelper.Link, false, k, this, ButtonKind.Row);
+            DialogButton page = new DialogButton(L.T("Release-Seite"), MenuHelper.Globe, false, k, this, ButtonKind.Row);
             ToolTip tip = new ModernToolTip();
             tip.SetToolTip(install, L.T("WindowGrid beenden, auf die neue Version aktualisieren und neu starten"));
             foreach (DialogButton b in new DialogButton[] { check, install, page })
