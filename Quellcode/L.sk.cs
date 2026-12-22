@@ -326,6 +326,23 @@ namespace WindowGrid
                 { "Editor", "Poznámkový blok" },
                 { "Explorer", "Prieskumník" },
                 { "Rechner", "Kalkulačka" },
+                { "Fenster", "Okno" },
+                { "Wiederherstellen", "Obnoviť" },
+                { "Standardgröße wiederherstellen", "Obnoviť predvolenú veľkosť" },
+                { "Fenster wieder in der ursprünglichen Größe anzeigen", "Znova zobraziť okno v pôvodnej veľkosti" },
+                { "Die Datei ist beschädigt oder enthält keine WindowGrid-Einstellungen.", "Súbor je poškodený alebo neobsahuje nastavenia aplikácie WindowGrid." },
+                { "Die Datei kann nicht gelesen werden: {0}", "Súbor sa nedá prečítať: {0}" },
+                { "Die Einstellungen können nicht geladen werden.", "Nastavenia sa nedajú načítať." },
+                { "„Ohne Speichern weiter“: WindowGrid läuft mit Standardwerten, die Datei bleibt unverändert und wird bis zum Neustart nicht geschrieben.", "„Pokračovať bez ukladania“ – WindowGrid bude používať predvolené nastavenia. Súbor zostane nezmenený a až do reštartu aplikácie sa doň nebude zapisovať." },
+                { "„Neu beginnen“: WindowGrid beginnt mit Standardwerten, die alte Datei bleibt als Kopie im selben Ordner.", "„Začať odznova“ – WindowGrid sa spustí s predvolenými nastaveniami a pôvodný súbor sa zachová ako kópia v tom istom priečinku." },
+                { "Neu beginnen", "Začať odznova" },
+                { "Ohne Speichern weiter", "Pokračovať bez ukladania" },
+                { "Die alte Datei konnte nicht umbenannt werden: {0}", "Pôvodný súbor sa nepodarilo premenovať: {0}" },
+                { "Nicht gespeichert – die Einstellungsdatei ist nicht lesbar und wird bis zum Neustart nicht geschrieben.", "Nastavenia sa neuložili. Súbor s nastaveniami sa nedá prečítať a až do reštartu aplikácie sa doň nebude zapisovať." },
+                { "Der Ordner ist umgeleitet oder nicht sicher prüfbar. Mit Administratorrechten wird dort nichts geschrieben: {0}", "Priečinok je presmerovaný alebo sa nedá spoľahlivo overiť. Pri spustení s oprávneniami správcu sa doň nič nezapíše: {0}" },
+                { "„{0}“ ist eine Verknüpfung.", "„{0}“ je odkaz v súborovom systéme." },
+                { "„{0}“ bleibt unverändert, weil sich die Zugriffsrechte nicht übernehmen lassen: {1}", "Súbor „{0}“ zostal nezmenený, pretože jeho prístupové oprávnenia sa nepodarilo zachovať: {1}" },
+                { "„{0}“ wird gerade von einem anderen Programm geändert und wurde nicht ersetzt.", "Súbor „{0}“ práve mení iný program, preto sa nenahradil." },
             };
         }
     }
