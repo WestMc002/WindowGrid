@@ -1102,13 +1102,68 @@ namespace WindowGrid
         // Ergebnis bis 1.67: eine gemeinsame Datei (nur noch, wenn ein altes Skript die neue EXE startet oder eine
         // Wiederherstellung eine ältere EXE zurückbringt). Ab 1.68 je Installationsziel und Versuch eine eigene Datei;
         // die Versuchskennung (32 Hex-Zeichen) gibt der Neustart mit --nach-update weiter.
-        private static string LogFor(string attemptId) { return Path.Combine(Folder, "Update-" + TargetId + "-" + attemptId + ".log"); }
+        private static string LogFor(string attemptId) { return Path.Combine(BaseFor(attemptId), "Update-" + TargetId + "-" + attemptId + ".log"); }
         // Startbestätigung für den Neustarthelfer (Prozess-ID des erhöhten Skripts oder „ABBRUCH“), Bereitschaft des
         // Helfers, Empfangsbestätigung und Freigabe für das erhöhte Skript – je Versuch
-        private static string StartFileFor(string attemptId) { return Path.Combine(Folder, TargetId + "-" + attemptId + ".start"); }
-        private static string ReadyFileFor(string attemptId) { return Path.Combine(Folder, TargetId + "-" + attemptId + ".bereit"); }
-        private static string ReleaseFileFor(string attemptId) { return Path.Combine(Folder, TargetId + "-" + attemptId + ".freigabe"); }
-        private static string AckFileFor(string attemptId) { return Path.Combine(Folder, TargetId + "-" + attemptId + ".empfangen"); }
+        private static string StartFileFor(string attemptId) { return Path.Combine(BaseFor(attemptId), TargetId + "-" + attemptId + ".start"); }
+        private static string ReadyFileFor(string attemptId) { return Path.Combine(BaseFor(attemptId), TargetId + "-" + attemptId + ".bereit"); }
+        private static string ReleaseFileFor(string attemptId) { return Path.Combine(BaseFor(attemptId), TargetId + "-" + attemptId + ".freigabe"); }
+        private static string AckFileFor(string attemptId) { return Path.Combine(BaseFor(attemptId), TargetId + "-" + attemptId + ".empfangen"); }
+
+        // --- Vorbereitung mit Administratorrechten (Befund P2 vom 22.12.2026, ab 1.112) ----------------------------
+        // Läuft WindowGrid selbst mit Administratorrechten (nur AlwaysElevated), schreibt es nichts in den Temp-Ordner: Er
+        // kann umgeleitet sein. Paket, Manifest, Skript, Steuerdateien und Ergebnis liegen dann in einem eigenen Ordner je
+        // Versuch direkt unter %ProgramData%, den nur Administratoren und SYSTEM öffnen können. Niemand mit weniger Rechten
+        // kann ihn oder einen Ordner darüber austauschen, deshalb genügen darin gewöhnliche Pfade.
+        // Der Name darf nicht mit „WindowGrid-Update-“ beginnen: Solche Ordner räumt das Update-Skript auf.
+
+        private static string PrepPrefix { get { return "WindowGrid-Vorbereitung-" + TargetId + "-"; } }
+
+        private static string PrepFolder(string attemptId)
+        {
+            return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), PrepPrefix + attemptId);
+        }
+
+        /// <summary>Ordner für Steuerdateien und Ergebnis eines Versuchs: normal der Temp-Ordner, erhöht der geschützte.</summary>
+        private static string BaseFor(string attemptId) { return Autostart.IsElevated ? PrepFolder(attemptId) : Folder; }
+
+        /// <summary>Geschützten Ordner dieses Versuchs anlegen, gleich mit den Rechten; ältere als ein Tag vorher entfernen.</summary>
+        private static string CreatePrepFolder(string attemptId)
+        {
+            string root = Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData);
+            try
+            {
+                foreach (string old in Directory.GetDirectories(root, PrepPrefix + "*"))
+                    if (Directory.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddDays(-1)) DeletePrepFolder(old);
+            }
+            catch { }
+            SecurityIdentifier admins = new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null);
+            SecurityIdentifier system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+            DirectorySecurity security = new DirectorySecurity();
+            security.SetAccessRuleProtection(true, false);
+            security.SetOwner(admins);
+            foreach (SecurityIdentifier sid in new SecurityIdentifier[] { admins, system })
+                security.AddAccessRule(new FileSystemAccessRule(sid, FileSystemRights.FullControl,
+                    InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+            string dir = PrepFolder(attemptId);
+            if (Directory.Exists(dir) || File.Exists(dir)) throw new IOException(dir);
+            Directory.CreateDirectory(dir, security);
+            if (!IsProtectedFolder(dir)) throw new IOException(dir);
+            return dir;
+        }
+
+        /// <summary>Keine Verknüpfung und Besitzer Administratoren oder SYSTEM? (Unter %ProgramData% darf jeder Ordner anlegen.)</summary>
+        private static bool IsProtectedFolder(string dir)
+        {
+            if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0) return false;
+            SecurityIdentifier owner = (SecurityIdentifier)Directory.GetAccessControl(dir, AccessControlSections.Owner).GetOwner(typeof(SecurityIdentifier));
+            return owner.IsWellKnown(WellKnownSidType.BuiltinAdministratorsSid) || owner.IsWellKnown(WellKnownSidType.LocalSystemSid);
+        }
+
+        private static void DeletePrepFolder(string dir)
+        {
+            try { if (Directory.Exists(dir) && IsProtectedFolder(dir)) Directory.Delete(dir, true); } catch { }
+        }
 
         /// <summary>Startzeit dieser Instanz (UTC-Ticks): Die Skripte erkennen die alte Instanz an Prozess-ID und Startzeit.</summary>
         private static long ProcessStartTicks
@@ -1222,14 +1277,15 @@ namespace WindowGrid
             if (blocker != null) throw new Exception(LocalizeBlocker(blocker));
             if (ScriptRunning()) throw new Exception(L.T("Ein Update läuft bereits."));
             PrepareTls();
-            Directory.CreateDirectory(Folder);
+            if (!Autostart.IsElevated) Directory.CreateDirectory(Folder); // erhöht nie in den Temp-Ordner schreiben (Befund P2)
             // Aufräumen nur unter der Sperre des Installationsziels; ist sie belegt, läuft gerade ein Update
             if (!WithTargetLock(CleanupLocked)) throw new Exception(L.T("Ein Update läuft bereits."));
             if (PendingRestore() != null) throw new Exception(LocalizeBlocker(PendingText));
             // eigener Arbeitsordner je Versuch; der Name beginnt mit der Zielkennung, damit die Sperrprüfung nur Ordner
             // dieses Installationsziels betrachtet
             string attemptId = Guid.NewGuid().ToString("N");
-            string attempt = Path.Combine(Folder, TargetId + "-" + attemptId);
+            // (erhöht: Unterordner des geschützten Ordners, weil der Neustarthelfer ihn am Ende löscht, das Ergebnis aber bleibt)
+            string attempt = Autostart.IsElevated ? Path.Combine(CreatePrepFolder(attemptId), "Paket") : Path.Combine(Folder, TargetId + "-" + attemptId);
             Directory.CreateDirectory(attempt);
             string zip = Path.Combine(attempt, AssetName(release.Version));
             // Download begrenzen: höchstens die von GitHub genannte Größe, in jedem Fall höchstens 64 MB
@@ -1383,7 +1439,8 @@ namespace WindowGrid
         {
             // Nicht über SafeFile: Dort ist die Datei unter ihrem endgültigen Namen noch einen Moment gesperrt. Der
             // Neustarthelfer liest sie nur einmal, sobald sie erscheint. Deshalb erst schließen, dann umbenennen
-            // (nur ohne Administratorrechte genutzt; Regel „Eigene Dateien speichern“, Referenz Sync Pilot 1.168).
+            // (Regel „Eigene Dateien speichern“, Referenz Sync Pilot 1.168). Mit Administratorrechten liegt sie seit 1.112
+            // im geschützten Ordner (BaseFor), nicht im Temp-Ordner.
             string tmp = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
@@ -1420,6 +1477,8 @@ namespace WindowGrid
             Var(r, "ReadyFile", readyFile);
             Var(r, "AckFile", ackFile);
             r.Append("$Tray = $").Append(tray ? "true" : "false").Append("\n");
+            // erhöht: Add-Type übersetzt über Dateien im Temp-Ordner, dafür den geschützten Ordner nehmen
+            Var(r, "SafeTemp", Autostart.IsElevated ? BaseFor(attemptId) : "");
             return Process.Start(PowerShell(r + RestartScript));
         }
 
@@ -1799,9 +1858,10 @@ namespace WindowGrid
             vars.Append("$Tray = $").Append(tray ? "true" : "false").Append("\n");
             // Reparatur-Skript als Datei im Temp-Ordner, auf der Befehlszeile nur Lader, Werte und SHA-256 (wie beim
             // Update): Ein Austausch der Datei bleibt wirkungslos, und die Befehlszeile bleibt auch bei langen Pfaden kurz.
-            Directory.CreateDirectory(Folder);
+            // Mit Administratorrechten im geschützten Ordner statt im Temp-Ordner (Befund P2, ab 1.112).
+            if (Autostart.IsElevated) CreatePrepFolder(attemptId); else Directory.CreateDirectory(Folder);
             byte[] body = new UTF8Encoding(false).GetBytes(Compact(RepairScript));
-            string scriptFile = Path.Combine(Folder, "Reparatur-Skript-" + Guid.NewGuid().ToString("N") + ".txt");
+            string scriptFile = Path.Combine(BaseFor(attemptId), "Reparatur-Skript-" + Guid.NewGuid().ToString("N") + ".txt");
             File.WriteAllBytes(scriptFile, body);
             string scriptHash;
             using (SHA256 sha = SHA256.Create()) scriptHash = BitConverter.ToString(sha.ComputeHash(body)).Replace("-", "");
@@ -2025,8 +2085,11 @@ namespace WindowGrid
         public static string LastResult(string attemptId)
         {
             string file = IsAttemptId(attemptId) ? LogFor(attemptId) : LogFile;
+            bool delete = !Autostart.IsElevated, prep = Autostart.IsElevated && IsAttemptId(attemptId);
             try
             {
+                // Update von einer Version bis 1.111: Ergebnis noch im Temp-Ordner; erhöht dort nur lesen
+                if (prep && !File.Exists(file)) file = Path.Combine(Folder, Path.GetFileName(file));
                 if (!File.Exists(file)) return null;
                 string text;
                 using (FileStream fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read))
@@ -2034,7 +2097,8 @@ namespace WindowGrid
                     if (fs.Length > 16 * 1024) text = "FEHLER Ergebnis des Updates unlesbar (Update.log zu groß).";
                     else text = Encoding.UTF8.GetString(ReadLimited(fs, 16 * 1024)).Trim().TrimStart('\uFEFF');
                 }
-                try { File.Delete(file); } catch { }
+                if (delete) try { File.Delete(file); } catch { }
+                if (prep) DeletePrepFolder(PrepFolder(attemptId));
                 return text;
             }
             catch { return null; }
@@ -2048,7 +2112,10 @@ namespace WindowGrid
 # Startzeit ueber OpenProcess 0x1000 und GetProcessTimes (ab 1.91, globale Vorgabe vom 08.12.2026): Process.StartTime
 # braucht vollen Zugriff und scheitert ohne Adminrechte bei einer alten Instanz mit Adminrechten, die dann faelschlich
 # als laufend galt. Gehoert die Prozess-ID inzwischen einem anderen Programm, ist die alte Instanz beendet.
+# Mit Administratorrechten nicht noetig (Startzeit ist lesbar) und nicht erlaubt: Add-Type uebersetzt ueber Dateien im
+# Temp-Ordner des Benutzers, die jedes seiner Programme austauschen koennte (ab 1.112)
 function Get-OldStartTicks {
+  if ($Elevated) { return $null }
   try {
     if (-not ('WindowGridStartzeit.Zeit' -as [type])) {
       $sz = '[DllImport(""kernel32.dll"")] public static extern IntPtr OpenProcess(int access, bool inherit, int pid); [DllImport(""kernel32.dll"")] public static extern bool CloseHandle(IntPtr handle); [DllImport(""kernel32.dll"")] public static extern bool GetProcessTimes(IntPtr handle, out long creation, out long exit, out long kernel, out long user);'
@@ -2543,7 +2610,10 @@ if (-not $Elevated -and -not $noRestart) {
 # Startzeit ueber OpenProcess 0x1000 und GetProcessTimes (ab 1.91, globale Vorgabe vom 08.12.2026): Process.StartTime
 # braucht vollen Zugriff und scheitert ohne Adminrechte bei einer alten Instanz mit Adminrechten, die dann faelschlich
 # als laufend galt. Gehoert die Prozess-ID inzwischen einem anderen Programm, ist die alte Instanz beendet.
+# Mit Administratorrechten nicht noetig (Startzeit ist lesbar) und nicht erlaubt: Add-Type uebersetzt ueber Dateien im
+# Temp-Ordner des Benutzers, die jedes seiner Programme austauschen koennte (ab 1.112)
 function Get-OldStartTicks {
+  if ($Elevated) { return $null }
   try {
     if (-not ('WindowGridStartzeit.Zeit' -as [type])) {
       $sz = '[DllImport(""kernel32.dll"")] public static extern IntPtr OpenProcess(int access, bool inherit, int pid); [DllImport(""kernel32.dll"")] public static extern bool CloseHandle(IntPtr handle); [DllImport(""kernel32.dll"")] public static extern bool GetProcessTimes(IntPtr handle, out long creation, out long exit, out long kernel, out long user);'
@@ -2958,7 +3028,10 @@ function Show-Result {
 # gemeinsame Update.log der aelteren Fassungen wird nicht mehr beschrieben (parallele Versuche ueberschreiben sich nicht).
 function Start-Program([bool]$tray) {
   $modern = $true
-  if ($LegacyFallback) { try { $modern = ([Version][System.Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).FileVersion) -ge [Version]'1.68' } catch { $modern = $false } }
+  # erhoeht liegt das Ergebnis im geschuetzten Ordner, den erst 1.112 kennt; aeltere Fassungen: hier anzeigen
+  $min = '1.68'
+  if ($SafeTemp) { $min = '1.112' }
+  if ($LegacyFallback) { try { $modern = ([Version][System.Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).FileVersion) -ge [Version]$min } catch { $modern = $false } }
   if ($modern -and $AttemptId) {
     $a = @('--nach-update', $AttemptId)
     if ($tray) { $a += '/tray' }
@@ -2969,6 +3042,15 @@ function Start-Program([bool]$tray) {
   Show-Result
 }
 $ErrorActionPreference = 'SilentlyContinue'
+# Laeuft der Helfer mit Administratorrechten (keine normalen Rechte auf diesem System), uebersetzt Add-Type im geschuetzten
+# Ordner statt im Temp-Ordner. Beide Typen vor dem Neustart laden, dann die Umgebung zuruecksetzen: WindowGrid erbt sie.
+$oldTemp = $env:TEMP
+$oldTmp = $env:TMP
+if ($SafeTemp) {
+  $env:TEMP = $SafeTemp
+  $env:TMP = $SafeTemp
+  [void](Get-OldStartTicks)
+}
 # Startbestaetigung abwarten: WindowGrid schreibt nach dem Start des erhoehten Skripts dessen Prozess-ID in $StartFile
 # (oder ABBRUCH). Endet WindowGrid ohne Bestaetigung bzw. kommt ABBRUCH, wurde nichts Erhoehtes gestartet: beenden.
 $Installer = 0
@@ -3000,6 +3082,10 @@ try {
   $hInst = $k32::OpenProcess(0x00101000, $false, $Installer)
   if ($hInst -eq [IntPtr]::Zero) { $waitNote = 'Kein Zugriff auf das Update (Windows-Fehler ' + [System.Runtime.InteropServices.Marshal]::GetLastWin32Error() + '), Rueckfall auf die Prozess-ID.' }
 } catch { $waitNote = 'Warten ueber Handle nicht moeglich, Rueckfall auf die Prozess-ID: ' + $_.Exception.Message }
+if ($SafeTemp) {
+  $env:TEMP = $oldTemp
+  $env:TMP = $oldTmp
+}
 # Startzeit des erhoehten Skripts merken (ueber den Handle bzw. OpenProcess 0x1000), damit im Rueckfall auf die
 # Prozess-ID ein Prozess mit anderer Startzeit nicht als das Update gilt
 function Get-StartTicks([IntPtr]$h) {
