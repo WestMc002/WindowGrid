@@ -20,6 +20,7 @@ namespace WindowGrid
     ///   Umleitung in irgendeinem Pfadteil), und jeder weitere Schritt läuft relativ zu diesem Handle. Eine spätere Umleitung
     ///   des Pfads ändert nichts mehr.
     /// - Hilfsdatei mit zufälligem Namen, nur neu angelegt, bis zum Schluss exklusiv offen und über denselben Handle umbenannt.
+    /// - Fehlt der Datenordner, wird er relativ zum ebenso geprüften übergeordneten Ordner angelegt, nie über den Pfad (seit 1.111).
     /// Grundlage: Sync Pilot 1.168 (Regel „Eigene Dateien speichern“), Ordnerbindung ergänzt am 22.12.2026 (Befunde P2 und P3).
     /// </summary>
     internal static class SafeFile
@@ -30,7 +31,7 @@ namespace WindowGrid
         private const uint OpenExisting = 3, BackupSemantics = 0x02000000;
         // NtCreateFile: Vorgehen und Optionen
         private const uint NtOpen = 1, NtCreate = 2, NtOpenIf = 3;
-        private const uint WriteThrough = 0x2, SynchronousIo = 0x20, NonDirectory = 0x40, OpenReparsePoint = 0x00200000;
+        private const uint DirectoryFile = 0x1, WriteThrough = 0x2, SynchronousIo = 0x20, NonDirectory = 0x40, OpenReparsePoint = 0x00200000;
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true, EntryPoint = "CreateFileW")]
         private static extern SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr sec, uint disposition, uint flags, IntPtr template);
@@ -90,12 +91,21 @@ namespace WindowGrid
         /// <summary>
         /// Zielordner öffnen; alle weiteren Schritte laufen relativ zu diesem Handle. Mit check (automatische Schreibvorgänge)
         /// muss der Handle als Administrator genau diesen Ordner zeigen, sonst wird nichts angelegt, ersetzt oder gelöscht.
+        /// Mit create wird ein fehlender Ordner angelegt (nur die letzte Ebene, der übergeordnete Ordner muss vorhanden sein).
         /// </summary>
-        private static SafeFileHandle OpenFolder(string folder, bool check)
+        private static SafeFileHandle OpenFolder(string folder, bool check, bool create)
         {
             SafeFileHandle h = CreateFile(folder, ListAndTraverse | ReadAttributes, ShareRead | ShareWrite, IntPtr.Zero, OpenExisting,
                 BackupSemantics, IntPtr.Zero);
-            if (h.IsInvalid) throw Error(Marshal.GetLastWin32Error());
+            if (h.IsInvalid)
+            {
+                int code = Marshal.GetLastWin32Error();
+                string plain = folder.TrimEnd('\\'), parent = Path.GetDirectoryName(plain);
+                // 2 Datei, 3 Pfad nicht gefunden
+                if (!create || (code != 2 && code != 3) || string.IsNullOrEmpty(parent)) throw Error(code);
+                CreateFolder(parent, Path.GetFileName(plain), check);
+                return OpenFolder(folder, check, false); // neu öffnen und prüfen
+            }
             if (check && Autostart.IsElevated &&
                 !string.Equals(FinalPath(h).TrimEnd('\\'), folder.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
             {
@@ -105,7 +115,19 @@ namespace WindowGrid
             return h;
         }
 
-        /// <summary>Datei mit einfachem Namen im geöffneten Ordner öffnen oder anlegen; Verknüpfungen wird nicht gefolgt.</summary>
+        /// <summary>
+        /// Ordner relativ zum geöffneten und (als Administrator) geprüften übergeordneten Ordner anlegen (Befund P3, seit 1.111):
+        /// Directory.CreateDirectory über den Pfad könnte bei einer Umleitung schon an einem fremden Ort einen Ordner anlegen.
+        /// Hat ihn inzwischen jemand angelegt, bleibt er, wie er ist; geprüft wird er danach beim Öffnen.
+        /// </summary>
+        private static void CreateFolder(string parent, string name, bool check)
+        {
+            using (SafeFileHandle up = OpenFolder(parent, check, false))
+            using (OpenIn(up, name, 0, ShareRead | ShareWrite | ShareDelete, NtOpenIf, DirectoryFile)) { }
+        }
+
+        /// <summary>Datei (mit DirectoryFile: Ordner) mit einfachem Namen im geöffneten Ordner öffnen oder anlegen; Verknüpfungen
+        /// wird nicht gefolgt.</summary>
         private static SafeFileHandle OpenIn(SafeFileHandle folder, string name, uint access, uint share, uint disposition, uint options)
         {
             if (string.IsNullOrEmpty(name) || name.IndexOfAny(new[] { '\\', '/', ':' }) >= 0) throw new ArgumentException(name);
@@ -125,7 +147,7 @@ namespace WindowGrid
                 IoStatusBlock io;
                 SafeFileHandle h;
                 int status = NtCreateFile(out h, access | Synchronize | ReadAttributes, ref oa, out io, IntPtr.Zero, (uint)FileAttributes.Normal,
-                    share, disposition, options | SynchronousIo | NonDirectory | OpenReparsePoint, IntPtr.Zero, 0);
+                    share, disposition, options | SynchronousIo | ((options & DirectoryFile) != 0 ? 0 : NonDirectory) | OpenReparsePoint, IntPtr.Zero, 0);
                 GC.KeepAlive(folder);
                 if (status < 0) throw Error(RtlNtStatusToDosError(status));
                 return h;
@@ -138,11 +160,12 @@ namespace WindowGrid
         }
 
         /// <summary>Datei vollständig schreiben und in einem Schritt austauschen; bei Fehlern bleibt die bisherige Datei.
-        /// Mit replace = false schlägt es fehl, wenn es die Zieldatei schon gibt. check: siehe OpenFolder.</summary>
+        /// Mit replace = false schlägt es fehl, wenn es die Zieldatei schon gibt. check (automatisches Speichern): siehe OpenFolder;
+        /// ein fehlender Datenordner wird dann auch angelegt.</summary>
         internal static void WriteBytes(string path, byte[] data, bool replace, bool check)
         {
             string full = Path.GetFullPath(path), name = Path.GetFileName(full);
-            using (SafeFileHandle folder = OpenFolder(Path.GetDirectoryName(full), check))
+            using (SafeFileHandle folder = OpenFolder(Path.GetDirectoryName(full), check, check))
             {
                 SafeFileHandle h = OpenIn(folder, name + "." + Guid.NewGuid().ToString("N") + ".tmp",
                     GenericRead | GenericWrite | DeleteAccess, 0, NtCreate, WriteThrough);
@@ -199,7 +222,7 @@ namespace WindowGrid
         internal static void RenameFile(string path, string newName)
         {
             string full = Path.GetFullPath(path);
-            using (SafeFileHandle folder = OpenFolder(Path.GetDirectoryName(full), true))
+            using (SafeFileHandle folder = OpenFolder(Path.GetDirectoryName(full), true, false))
             using (SafeFileHandle h = OpenIn(folder, Path.GetFileName(full), DeleteAccess, ShareRead | ShareWrite | ShareDelete, NtOpen, 0))
                 Rename(h, folder, newName, false);
         }
@@ -208,20 +231,21 @@ namespace WindowGrid
         internal static void DeleteFile(string path)
         {
             string full = Path.GetFullPath(path);
-            using (SafeFileHandle folder = OpenFolder(Path.GetDirectoryName(full), true))
+            using (SafeFileHandle folder = OpenFolder(Path.GetDirectoryName(full), true, false))
             using (SafeFileHandle h = OpenIn(folder, Path.GetFileName(full), DeleteAccess, ShareRead | ShareWrite | ShareDelete, NtOpen, 0))
                 if (!Delete(h)) throw Error(Marshal.GetLastWin32Error());
         }
 
         /// <summary>
         /// Zeile an ein Fehlerprotokoll mit festem Namen anhängen (UTF-8). Ist es größer als maxBytes, wird es vorher in oldName
-        /// umbenannt (ersetzt das ältere). Ordnerprüfung, Umbenennen und Anhängen laufen über denselben Ordner-Handle.
+        /// umbenannt (ersetzt das ältere). Ordnerprüfung, Umbenennen und Anhängen laufen über denselben
+        /// Ordner-Handle; ein fehlender Datenordner wird vorher angelegt.
         /// Geschrieben wird nur, wenn der Handle wirklich diese Datei zeigt: keine Verknüpfung, kein zweiter Name (Hardlink).
         /// </summary>
         internal static void Append(string path, string text, long maxBytes, string oldName)
         {
             string full = Path.GetFullPath(path), name = Path.GetFileName(full);
-            using (SafeFileHandle folder = OpenFolder(Path.GetDirectoryName(full), true))
+            using (SafeFileHandle folder = OpenFolder(Path.GetDirectoryName(full), true, true))
             {
                 bool rotate;
                 using (FileStream fs = OpenLog(folder, name, full)) rotate = fs.Length > maxBytes;

@@ -304,7 +304,6 @@ namespace WindowGrid
                 if (data == null || !IsSettingsText(Encoding.UTF8.GetString(data))) return old;
                 try
                 {
-                    Directory.CreateDirectory(DataDirectory);
                     SafeFile.WriteBytes(DataPath, data, false, true); // schlägt fehl, wenn es WindowGrid.ini inzwischen gibt – nichts überschreiben
                 }
                 catch (Exception ex)
@@ -576,7 +575,6 @@ namespace WindowGrid
             {
                 try
                 {
-                    Directory.CreateDirectory(Path.GetDirectoryName(t));
                     WriteAtomic(t, text, true);
                     _filePath = t;
                     return true;

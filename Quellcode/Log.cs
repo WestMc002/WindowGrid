@@ -29,10 +29,9 @@ namespace WindowGrid
             {
                 lock (Gate)
                 {
-                    Directory.CreateDirectory(Settings.DataDirectory);
                     string line = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + AppInfo.Version + "  " + area + ": " +
                         (text ?? "").Replace("\r\n", " | ").Replace('\n', ' ').Replace('\r', ' ');
-                    // Ordner prüfen, ab 256 KB in Fehler.alt.log umbenennen und anhängen – alles über denselben Ordner-Handle,
+                    // Ordner prüfen (fehlt er, anlegen), ab 256 KB in Fehler.alt.log umbenennen und anhängen – alles über Ordner-Handles,
                     // als Administrator nie in einem umgeleiteten Ordner (Befund P3)
                     SafeFile.Append(FilePath, line + Environment.NewLine, MaxBytes, "Fehler.alt.log");
                 }
