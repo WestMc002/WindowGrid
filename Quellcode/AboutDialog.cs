@@ -420,11 +420,11 @@ namespace WindowGrid
         {
             try
             {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true });
+                Updater.OpenNormal(path); // auch als Administrator nur mit normalen Rechten
             }
             catch
             {
-                if (notepadFallback)
+                if (notepadFallback && !Autostart.IsElevated)
                 {
                     // Systemprogramme nur über den festen Pfad starten, nie über den Suchpfad
                     string notepad = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "notepad.exe");

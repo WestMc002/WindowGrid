@@ -340,6 +340,8 @@ namespace WindowGrid
                 { "Die alte Datei konnte nicht umbenannt werden: {0}", "The old file could not be renamed: {0}" },
                 { "Nicht gespeichert – die Einstellungsdatei ist nicht lesbar und wird bis zum Neustart nicht geschrieben.", "Not saved – the settings file cannot be read and is not written until restart." },
                 { "Der Ordner ist umgeleitet oder nicht sicher prüfbar. Mit Administratorrechten wird dort nichts geschrieben: {0}", "The folder is redirected or cannot be checked reliably. Nothing is written there when running as administrator: {0}" },
+                { "Das Update ist installiert.", "The update is installed." },
+                { "WindowGrid konnte nicht neu starten, vielleicht hat Windows-Sicherheit den Start blockiert. Bitte WindowGrid von Hand starten.", "WindowGrid could not restart; Windows Security may have blocked it. Please start WindowGrid manually." },
                 { "„{0}“ ist eine Verknüpfung.", "“{0}” is a link." },
                 { "„{0}“ bleibt unverändert, weil sich die Zugriffsrechte nicht übernehmen lassen: {1}", "“{0}” remains unchanged because its permissions cannot be carried over: {1}" },
                 { "„{0}“ wird gerade von einem anderen Programm geändert und wurde nicht ersetzt.", "“{0}” is being changed by another program and was not replaced." },

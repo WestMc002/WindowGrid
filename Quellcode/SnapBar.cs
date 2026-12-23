@@ -4,7 +4,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 using System;
-using System.Diagnostics;
 using Microsoft.Win32;
 
 namespace WindowGrid
@@ -23,7 +22,7 @@ namespace WindowGrid
         /// <summary>Windows-Einstellungen → System → Multitasking öffnen.</summary>
         public static void OpenWindowsSettings()
         {
-            try { Process.Start(new ProcessStartInfo("ms-settings:multitasking") { UseShellExecute = true }); }
+            try { Updater.OpenNormal("ms-settings:multitasking"); }
             catch { }
         }
 

@@ -741,7 +741,7 @@ namespace WindowGrid
             try
             {
                 if (!File.Exists(path)) { SetStatus(missing, StatusKind.Error); return; }
-                System.Diagnostics.Process.Start(path);
+                Updater.OpenNormal(path); // auch als Administrator nur mit normalen Rechten
             }
             catch (Exception ex) { SetStatus(ex.Message, StatusKind.Error); }
         }

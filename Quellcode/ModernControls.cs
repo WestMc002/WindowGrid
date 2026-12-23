@@ -1223,7 +1223,7 @@ namespace WindowGrid
         {
             if (e.Button == MouseButtons.Left && _link.Contains(e.Location))
             {
-                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(Url) { UseShellExecute = true }); }
+                try { Updater.OpenNormal(Url); } // auch als Administrator nur mit normalen Rechten
                 catch { }
             }
             base.OnMouseClick(e);

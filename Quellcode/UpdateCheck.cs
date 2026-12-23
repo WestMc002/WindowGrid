@@ -809,6 +809,28 @@ namespace WindowGrid
         private static extern bool QueryFullProcessImageName(IntPtr process, int flags, StringBuilder name, ref int size);
 
         /// <summary>
+        /// Datei, Ordner oder Adresse mit dem Standardprogramm öffnen. Läuft WindowGrid mit Administratorrechten, übernimmt das
+        /// die Windows-Oberfläche: Editor, Explorer oder Browser bekommen nur deren normale Rechte (Regel vom 23.12.2026, ab
+        /// 1.115; Vorlagen Sync Pilot 1.173, Monitor Dimmer 2.113). Ist sie nicht ansprechbar, explorer.exe über den festen Pfad.
+        /// </summary>
+        public static void OpenNormal(string target)
+        {
+            if (!Autostart.IsElevated)
+            {
+                using (Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })) { }
+                return;
+            }
+            string windows = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
+            bool otherUser;
+            if (ShellIsNormal(out otherUser))
+            {
+                try { ShellExecuteAsDesktop(target, "", windows); return; }
+                catch (Exception ex) { Log.Write("Öffnen", ex); }
+            }
+            using (Process.Start(Path.Combine(windows, "explorer.exe"), "\"" + target + "\"")) { }
+        }
+
+        /// <summary>
         /// Programm über den Explorer der Windows-Oberfläche starten (läuft dann mit dessen Rechten, also normal):
         /// ShellWindows → Desktop-Fenster → IShellBrowser → aktive Ansicht → Hintergrund-Objekt → Application
         /// (IShellDispatch2) → ShellExecute. Läuft auf einem eigenen STA-Thread, egal von wo aus aufgerufen.
@@ -1349,6 +1371,7 @@ namespace WindowGrid
             Var(vars, "ManualEnName", ManualEnName);
             vars.Append("$Elevated = $").Append(elevated ? "true" : "false").Append("\n");
             vars.Append("$Tray = $").Append(tray ? "true" : "false").Append("\n");
+            StartTexts(vars);
             // Skript als Datei im Arbeitsordner, auf der Befehlszeile nur Lader, Werte und SHA-256 des Skripts:
             // Der Lader liest die Datei einmal in den Speicher, prüft die Prüfsumme und führt genau diese Bytes aus.
             byte[] body = new UTF8Encoding(false).GetBytes(Compact(InstallScript));
@@ -1477,6 +1500,7 @@ namespace WindowGrid
             Var(r, "ReadyFile", readyFile);
             Var(r, "AckFile", ackFile);
             r.Append("$Tray = $").Append(tray ? "true" : "false").Append("\n");
+            StartTexts(r);
             // erhöht: Add-Type übersetzt über Dateien im Temp-Ordner, dafür den geschützten Ordner nehmen
             Var(r, "SafeTemp", Autostart.IsElevated ? BaseFor(attemptId) : "");
             return Process.Start(PowerShell(r + RestartScript));
@@ -1773,7 +1797,7 @@ namespace WindowGrid
                 Log.Write("Update", "Wiederherstellung mit Administratorrechten abgelehnt: Sicherungen ohne Prüfsumme (Format 1.65/1.66).");
                 if (MessageBox.Show(owner, L.T("Das nicht abgeschlossene Update stammt aus einer älteren Version, deren Sicherungen keine Prüfsumme haben. Mit Administratorrechten wird daraus nichts zurückgesetzt.\n\nBitte WindowGrid neu herunterladen (signiertes Paket von GitHub) und die Programmdatei ersetzen.") + "\n\n" + L.T("Download-Seite jetzt öffnen?"),
                     L.T("Update"), MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.Yes)
-                    try { Process.Start(new ProcessStartInfo(ReleasesPage) { UseShellExecute = true }); } catch { }
+                    try { OpenNormal(ReleasesPage); } catch { }
                 return false;
             }
             if (MessageBox.Show(owner,
@@ -1856,6 +1880,7 @@ namespace WindowGrid
             Var(vars, "Log", LogFor(attemptId));
             vars.Append("$Elevated = $").Append(elevated ? "true" : "false").Append("\n");
             vars.Append("$Tray = $").Append(tray ? "true" : "false").Append("\n");
+            StartTexts(vars);
             // Reparatur-Skript als Datei im Temp-Ordner, auf der Befehlszeile nur Lader, Werte und SHA-256 (wie beim
             // Update): Ein Austausch der Datei bleibt wirkungslos, und die Befehlszeile bleibt auch bei langen Pfaden kurz.
             // Mit Administratorrechten im geschützten Ordner statt im Temp-Ordner (Befund P2, ab 1.112).
@@ -1944,6 +1969,13 @@ namespace WindowGrid
                 compact.Append(line).Append('\n');
             }
             return compact.ToString();
+        }
+
+        /// <summary>Texte für den Fall, dass sich WindowGrid nach dem Update nicht starten lässt (Start-Program in den Skripten).</summary>
+        private static void StartTexts(StringBuilder sb)
+        {
+            Var(sb, "MsgDone", L.T("Das Update ist installiert."));
+            Var(sb, "MsgStart", L.T("WindowGrid konnte nicht neu starten, vielleicht hat Windows-Sicherheit den Start blockiert. Bitte WindowGrid von Hand starten."));
         }
 
         /// <summary>Variable für das Skript als PowerShell-Text in einfachen Anführungszeichen.</summary>
@@ -2074,7 +2106,7 @@ namespace WindowGrid
         public static void OpenPage()
         {
             ReleaseInfo r = Available;
-            try { Process.Start(r != null && !string.IsNullOrEmpty(r.PageUrl) ? r.PageUrl : ReleasesPage); } catch { }
+            try { OpenNormal(r != null && !string.IsNullOrEmpty(r.PageUrl) ? r.PageUrl : ReleasesPage); } catch { }
         }
 
         /// <summary>
@@ -2165,7 +2197,7 @@ function Publish-WorkResult([string]$text) {
 }
 # Ergebnis dieses Versuchs selbst anzeigen (fuer wiederhergestellte Fassungen ohne Versuchskennung): hoechstens 16 KB
 # aus der eigenen Ergebnisdatei, ohne die gemeinsame Update.log anzufassen
-function Show-Result {
+function Show-Result([bool]$failed) {
   $text = $null
   try {
     $fs = [System.IO.File]::Open($Log, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
@@ -2179,6 +2211,11 @@ function Show-Result {
   if (-not $text) { $text = 'OFFEN Ergebnis des Updates unbekannt.' }
   $icon = 'Warning'
   if ($text -match '^OK ') { $icon = 'Information' }
+  if ($failed) {
+    if ($icon -eq 'Information') { $text = $MsgDone }
+    $text += ""`n`n"" + $MsgStart
+    $icon = 'Warning'
+  }
   $text = $text -replace '^(OK|FEHLER|ZURUECK|OFFEN) ', ''
   try {
     Add-Type -AssemblyName System.Windows.Forms
@@ -2191,14 +2228,24 @@ function Show-Result {
 function Start-Program([bool]$tray) {
   $modern = $true
   if ($LegacyFallback) { try { $modern = ([Version][System.Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).FileVersion) -ge [Version]'1.68' } catch { $modern = $false } }
-  if ($modern -and $AttemptId) {
-    $a = @('--nach-update', $AttemptId)
-    if ($tray) { $a += '/tray' }
-    Start-Process -FilePath $Exe -ArgumentList $a
-    return
+  $a = @()
+  $own = $modern -and $AttemptId
+  if ($own) { $a = @('--nach-update', $AttemptId) }
+  if ($tray) { $a += '/tray' }
+  $s = @{ FilePath = $Exe; PassThru = $true; ErrorAction = 'Stop' }
+  if ($a.Count -gt 0) { $s.ArgumentList = $a }
+  # Start gescheitert (z. B. von Windows-Sicherheit blockiert, ab 1.115, Vorlage Dock Pilot 1.110) oder gleich wieder
+  # beendet, ohne das Ergebnis abzuholen: selbst melden, sonst waere WindowGrid nach dem Update ohne Hinweis weg.
+  # Kein weiterer Startversuch.
+  $ok = $true
+  $p = $null
+  try { $p = Start-Process @s } catch { $ok = $false }
+  if ($ok -and $own) {
+    try {
+      if ($p.WaitForExit(5000) -and (Test-Path -LiteralPath $Log) -and -not (Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue)) { $ok = $false }
+    } catch {}
   }
-  if ($tray) { Start-Process -FilePath $Exe -ArgumentList @('/tray') } else { Start-Process -FilePath $Exe }
-  Show-Result
+  if (-not $own -or -not $ok) { Show-Result (-not $ok) }
 }
 $ErrorActionPreference = 'Stop'
 # geschuetzten Arbeitsordner anlegen: Besitzer Administratoren, schreiben nur SYSTEM und Administratoren, lesen angemeldete Benutzer
@@ -2663,7 +2710,7 @@ function Publish-WorkResult([string]$text) {
 }
 # Ergebnis dieses Versuchs selbst anzeigen (fuer wiederhergestellte Fassungen ohne Versuchskennung): hoechstens 16 KB
 # aus der eigenen Ergebnisdatei, ohne die gemeinsame Update.log anzufassen
-function Show-Result {
+function Show-Result([bool]$failed) {
   $text = $null
   try {
     $fs = [System.IO.File]::Open($Log, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
@@ -2677,6 +2724,11 @@ function Show-Result {
   if (-not $text) { $text = 'OFFEN Ergebnis des Updates unbekannt.' }
   $icon = 'Warning'
   if ($text -match '^OK ') { $icon = 'Information' }
+  if ($failed) {
+    if ($icon -eq 'Information') { $text = $MsgDone }
+    $text += ""`n`n"" + $MsgStart
+    $icon = 'Warning'
+  }
   $text = $text -replace '^(OK|FEHLER|ZURUECK|OFFEN) ', ''
   try {
     Add-Type -AssemblyName System.Windows.Forms
@@ -2689,14 +2741,24 @@ function Show-Result {
 function Start-Program([bool]$tray) {
   $modern = $true
   if ($LegacyFallback) { try { $modern = ([Version][System.Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).FileVersion) -ge [Version]'1.68' } catch { $modern = $false } }
-  if ($modern -and $AttemptId) {
-    $a = @('--nach-update', $AttemptId)
-    if ($tray) { $a += '/tray' }
-    Start-Process -FilePath $Exe -ArgumentList $a
-    return
+  $a = @()
+  $own = $modern -and $AttemptId
+  if ($own) { $a = @('--nach-update', $AttemptId) }
+  if ($tray) { $a += '/tray' }
+  $s = @{ FilePath = $Exe; PassThru = $true; ErrorAction = 'Stop' }
+  if ($a.Count -gt 0) { $s.ArgumentList = $a }
+  # Start gescheitert (z. B. von Windows-Sicherheit blockiert, ab 1.115, Vorlage Dock Pilot 1.110) oder gleich wieder
+  # beendet, ohne das Ergebnis abzuholen: selbst melden, sonst waere WindowGrid nach dem Update ohne Hinweis weg.
+  # Kein weiterer Startversuch.
+  $ok = $true
+  $p = $null
+  try { $p = Start-Process @s } catch { $ok = $false }
+  if ($ok -and $own) {
+    try {
+      if ($p.WaitForExit(5000) -and (Test-Path -LiteralPath $Log) -and -not (Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue)) { $ok = $false }
+    } catch {}
   }
-  if ($tray) { Start-Process -FilePath $Exe -ArgumentList @('/tray') } else { Start-Process -FilePath $Exe }
-  Show-Result
+  if (-not $own -or -not $ok) { Show-Result (-not $ok) }
 }
 $code = $null
 try {
@@ -2953,19 +3015,25 @@ if ($Elevated) {
 # Startzeit ueber OpenProcess 0x1000 und GetProcessTimes (ab 1.91, globale Vorgabe vom 08.12.2026): Process.StartTime
 # braucht vollen Zugriff und scheitert ohne Adminrechte bei einer alten Instanz mit Adminrechten, die dann faelschlich
 # als laufend galt. Gehoert die Prozess-ID inzwischen einem anderen Programm, ist die alte Instanz beendet.
+# Windows-Aufrufe fuer beide Zwecke nur einmal definieren (ab 1.115): haelt die Befehlszeile auch bei langen Pfaden unter
+# 32.000 Zeichen
+function Get-K32 {
+  if (-not ('WindowGridNeustart.Warten' -as [type])) {
+    $sig = '[DllImport(""kernel32.dll"", SetLastError = true)] public static extern IntPtr OpenProcess(int access, bool inherit, int pid); [DllImport(""kernel32.dll"", SetLastError = true)] public static extern uint WaitForSingleObject(IntPtr handle, int ms); [DllImport(""kernel32.dll"")] public static extern bool CloseHandle(IntPtr handle); [DllImport(""kernel32.dll"")] public static extern bool GetProcessTimes(IntPtr handle, out long creation, out long exit, out long kernel, out long user);'
+    Add-Type -MemberDefinition $sig -Name 'Warten' -Namespace 'WindowGridNeustart' -ErrorAction Stop | Out-Null
+  }
+  return ('WindowGridNeustart.Warten' -as [type])
+}
 function Get-OldStartTicks {
   try {
-    if (-not ('WindowGridStartzeit.Zeit' -as [type])) {
-      $sz = '[DllImport(""kernel32.dll"")] public static extern IntPtr OpenProcess(int access, bool inherit, int pid); [DllImport(""kernel32.dll"")] public static extern bool CloseHandle(IntPtr handle); [DllImport(""kernel32.dll"")] public static extern bool GetProcessTimes(IntPtr handle, out long creation, out long exit, out long kernel, out long user);'
-      Add-Type -MemberDefinition $sz -Name 'Zeit' -Namespace 'WindowGridStartzeit' | Out-Null
-    }
-    $h = [WindowGridStartzeit.Zeit]::OpenProcess(0x1000, $false, $ProcessId)
+    $k = Get-K32
+    $h = $k::OpenProcess(0x1000, $false, $ProcessId)
     if ($h -eq [IntPtr]::Zero) { return $null }
     try {
       $c = 0L; $e = 0L; $kt = 0L; $u = 0L
-      if ([WindowGridStartzeit.Zeit]::GetProcessTimes($h, [ref]$c, [ref]$e, [ref]$kt, [ref]$u)) { return [DateTime]::FromFileTimeUtc($c).Ticks }
+      if ($k::GetProcessTimes($h, [ref]$c, [ref]$e, [ref]$kt, [ref]$u)) { return [DateTime]::FromFileTimeUtc($c).Ticks }
       return $null
-    } finally { [void][WindowGridStartzeit.Zeit]::CloseHandle($h) }
+    } finally { [void]$k::CloseHandle($h) }
   } catch { return $null }
 }
 # alte Instanz an Prozess-ID und Startzeit erkennen (eine wiederverwendete Prozess-ID gilt nicht als alte Instanz);
@@ -3003,7 +3071,7 @@ function Publish-WorkResult([string]$text) {
 }
 # Ergebnis dieses Versuchs selbst anzeigen (fuer wiederhergestellte Fassungen ohne Versuchskennung): hoechstens 16 KB
 # aus der eigenen Ergebnisdatei, ohne die gemeinsame Update.log anzufassen
-function Show-Result {
+function Show-Result([bool]$failed) {
   $text = $null
   try {
     $fs = [System.IO.File]::Open($Log, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
@@ -3017,6 +3085,11 @@ function Show-Result {
   if (-not $text) { $text = 'OFFEN Ergebnis des Updates unbekannt.' }
   $icon = 'Warning'
   if ($text -match '^OK ') { $icon = 'Information' }
+  if ($failed) {
+    if ($icon -eq 'Information') { $text = $MsgDone }
+    $text += ""`n`n"" + $MsgStart
+    $icon = 'Warning'
+  }
   $text = $text -replace '^(OK|FEHLER|ZURUECK|OFFEN) ', ''
   try {
     Add-Type -AssemblyName System.Windows.Forms
@@ -3032,14 +3105,24 @@ function Start-Program([bool]$tray) {
   $min = '1.68'
   if ($SafeTemp) { $min = '1.112' }
   if ($LegacyFallback) { try { $modern = ([Version][System.Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).FileVersion) -ge [Version]$min } catch { $modern = $false } }
-  if ($modern -and $AttemptId) {
-    $a = @('--nach-update', $AttemptId)
-    if ($tray) { $a += '/tray' }
-    Start-Process -FilePath $Exe -ArgumentList $a
-    return
+  $a = @()
+  $own = $modern -and $AttemptId
+  if ($own) { $a = @('--nach-update', $AttemptId) }
+  if ($tray) { $a += '/tray' }
+  $s = @{ FilePath = $Exe; PassThru = $true; ErrorAction = 'Stop' }
+  if ($a.Count -gt 0) { $s.ArgumentList = $a }
+  # Start gescheitert (z. B. von Windows-Sicherheit blockiert, ab 1.115, Vorlage Dock Pilot 1.110) oder gleich wieder
+  # beendet, ohne das Ergebnis abzuholen: selbst melden, sonst waere WindowGrid nach dem Update ohne Hinweis weg.
+  # Kein weiterer Startversuch.
+  $ok = $true
+  $p = $null
+  try { $p = Start-Process @s } catch { $ok = $false }
+  if ($ok -and $own) {
+    try {
+      if ($p.WaitForExit(5000) -and (Test-Path -LiteralPath $Log) -and -not (Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue)) { $ok = $false }
+    } catch {}
   }
-  if ($tray) { Start-Process -FilePath $Exe -ArgumentList @('/tray') } else { Start-Process -FilePath $Exe }
-  Show-Result
+  if (-not $own -or -not $ok) { Show-Result (-not $ok) }
 }
 $ErrorActionPreference = 'SilentlyContinue'
 # Laeuft der Helfer mit Administratorrechten (keine normalen Rechte auf diesem System), uebersetzt Add-Type im geschuetzten
@@ -3077,8 +3160,7 @@ $hInst = [IntPtr]::Zero
 $k32 = $null
 $waitNote = $null
 try {
-  $sig = '[DllImport(""kernel32.dll"", SetLastError = true)] public static extern IntPtr OpenProcess(int access, bool inherit, int pid); [DllImport(""kernel32.dll"", SetLastError = true)] public static extern uint WaitForSingleObject(IntPtr handle, int ms); [DllImport(""kernel32.dll"")] public static extern bool CloseHandle(IntPtr handle); [DllImport(""kernel32.dll"")] public static extern bool GetProcessTimes(IntPtr handle, out long creation, out long exit, out long kernel, out long user);'
-  $k32 = Add-Type -MemberDefinition $sig -Name 'Warten' -Namespace 'WindowGridNeustart' -PassThru
+  $k32 = Get-K32
   $hInst = $k32::OpenProcess(0x00101000, $false, $Installer)
   if ($hInst -eq [IntPtr]::Zero) { $waitNote = 'Kein Zugriff auf das Update (Windows-Fehler ' + [System.Runtime.InteropServices.Marshal]::GetLastWin32Error() + '), Rueckfall auf die Prozess-ID.' }
 } catch { $waitNote = 'Warten ueber Handle nicht moeglich, Rueckfall auf die Prozess-ID: ' + $_.Exception.Message }
