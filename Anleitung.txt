@@ -204,7 +204,7 @@ Tray-Symbol (unten rechts neben der Uhr)
                        (nur ohne Adminrechte); unten ggf. das Update, Info über
                        WindowGrid und Beenden. Schalter lassen das Menü offen.
 - Klick auf die Versionsnummer im Einstellungsfenster öffnet ebenfalls "Info über WindowGrid"
-  (Logo, Version, Anleitung, Ordner mit den Sicherungen).
+  (Logo, Version, Anleitung, Programmordner).
 - Programm nochmal starten öffnet ebenfalls die Einstellungen.
 
 Einstellungen

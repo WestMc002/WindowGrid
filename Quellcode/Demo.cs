@@ -78,10 +78,14 @@ namespace WindowGrid
                         {
                             Size size = menu.GetPreferredSize(Size.Empty);
                             Point pos = new Point(area.Left + (area.Width - size.Width) / 2, area.Top + Math.Max(0, (area.Height - size.Height) / 2));
+                            // Wird die Hintergrundfläche beim Einblenden aktiv, schließt sich ein Menü sonst mitten in der Aufnahme
+                            // (AppFocusChange, in der Test-VM bei jedem Lauf; ab 1.117)
+                            menu.AutoClose = false;
                             menu.Show(pos);
                             Pump(800);
                             if (!menu.Visible) { menu.Show(pos); Pump(800); } // falls Windows es wieder geschlossen hat
                             Save(Capture(backdrop, menu.Handle, menu.Bounds, Margin(menu)), Path.Combine(outDir, "menue-" + suffix + ".png"));
+                            menu.AutoClose = true;
                             menu.Close();
                             Pump(200);
                         }

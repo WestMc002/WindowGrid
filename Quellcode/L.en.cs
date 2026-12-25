@@ -126,6 +126,7 @@ namespace WindowGrid
                 { "Programm", "Program" },
                 { "Anleitung", "Manual" },
                 { "Sicherungen", "Backups" },
+                { "Programmordner", "Program folder" },
                 { "Schließen", "Close" },
                 { "Updates", "Updates" },
                 { "Details", "Details" },

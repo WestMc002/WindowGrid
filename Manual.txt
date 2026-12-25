@@ -205,7 +205,7 @@ Tray icon (bottom right next to the clock)
                        administrator rights); at the bottom the update if there
                        is one, About WindowGrid and Exit. Switches keep the menu open.
 - Clicking the version number in the settings window also opens "About WindowGrid"
-  (logo, version, manual, folder with the backups).
+  (logo, version, manual, program folder).
 - Starting the program again also opens the settings.
 
 Settings
