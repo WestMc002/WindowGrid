@@ -47,7 +47,6 @@ namespace WindowGrid
             {
                 Active = true;
                 Directory.CreateDirectory(outDir);
-                try { File.Delete(Path.Combine(outDir, "Fehler.txt")); } catch { }
 
                 Settings settings = new Settings(); // Standardwerte, wird nie gespeichert
                 settings.FirstRun = false;
@@ -103,13 +102,37 @@ namespace WindowGrid
             }
             catch (Exception ex)
             {
-                try { File.WriteAllText(Path.Combine(outDir, "Fehler.txt"), ex.ToString()); } catch { }
+                WriteErrorLog(outDir, ex.ToString());
                 return false;
             }
             finally
             {
                 Theme.Override = null;
                 Active = false;
+            }
+        }
+
+        /// <summary>
+        /// Fehlerprotokoll je Lauf neu anlegen („Fehler-&lt;Datum&gt;-&lt;Uhrzeit&gt;.txt“). Vorhandene Dateien bleiben immer
+        /// erhalten, denn der Zielordner ist frei wählbar (ab 1.120, Vorlage RDP Pilot 1.87).
+        /// </summary>
+        private static void WriteErrorLog(string outDir, string text)
+        {
+            string name = "Fehler-" + DateTime.Now.ToString("yyyyMMdd-HHmmss", System.Globalization.CultureInfo.InvariantCulture);
+            for (int i = 1; i <= 20; i++)
+            {
+                string file = Path.Combine(outDir, name + (i > 1 ? "-" + i : "") + ".txt");
+                try
+                {
+                    using (FileStream fs = new FileStream(file, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
+                    {
+                        byte[] data = new System.Text.UTF8Encoding(true).GetBytes(text);
+                        fs.Write(data, 0, data.Length);
+                    }
+                    return;
+                }
+                catch (IOException) { if (!File.Exists(file)) return; } // Name schon vergeben: nächsten nehmen
+                catch { return; }
             }
         }
 

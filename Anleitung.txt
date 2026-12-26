@@ -294,7 +294,7 @@ Raster und zentriertes Raster über einem Beispiel-Desktop. Verwendet werden die
 Standardeinstellungen, immer mit deutscher Oberfläche; die eigene WindowGrid.ini,
 der Autostart und der Bildschirminhalt bleiben unberührt. Während der Aufnahme
 Maus und Tastatur kurz nicht benutzen.
-Fehler stehen in Screenshots\Fehler.txt.
+Fehler stehen in Screenshots\Fehler-<Datum>-<Uhrzeit>.txt.
 
 Ordner
 ------

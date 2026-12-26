@@ -346,6 +346,10 @@ namespace WindowGrid
                 { "„{0}“ ist eine Verknüpfung.", "“{0}” is a link." },
                 { "„{0}“ bleibt unverändert, weil sich die Zugriffsrechte nicht übernehmen lassen: {1}", "“{0}” remains unchanged because its permissions cannot be carried over: {1}" },
                 { "„{0}“ wird gerade von einem anderen Programm geändert und wurde nicht ersetzt.", "“{0}” is being changed by another program and was not replaced." },
+                { "WindowGrid läuft unter einem anderen Benutzerkonto als die Windows-Oberfläche.", "WindowGrid is running under a different user account than the Windows desktop." },
+                { "Die Windows-Oberfläche läuft nicht nachweislich mit normalen Rechten.", "It could not be confirmed that the Windows desktop is running with normal rights." },
+                { "Windows hat noch nicht geantwortet. Vielleicht öffnet sich Folgendes noch:\n{0}\n\nBitte kurz warten, bevor es erneut versucht wird.", "Windows has not responded yet. The following may still open:\n{0}\n\nPlease wait a moment before trying again." },
+                { "WindowGrid läuft mit Administratorrechten und hat Folgendes nicht geöffnet:\n{0}\n\nGrund: {1}\n\nBitte selbst öffnen oder WindowGrid normal starten.", "WindowGrid is running with administrator rights and did not open the following:\n{0}\n\nReason: {1}\n\nPlease open it yourself or start WindowGrid normally." },
             };
         }
     }

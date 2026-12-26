@@ -293,7 +293,7 @@ settings (hell.png/dunkel.png), tray menu, quick zones, About window as well as
 the grid and the centered grid over a sample desktop. The default settings are
 used, always with the German interface; your own WindowGrid.ini, the autostart and
 the screen content stay untouched. Do not use the mouse and keyboard while the
-images are taken. Errors are written to Screenshots\Fehler.txt.
+images are taken. Errors are written to Screenshots\Fehler-<date>-<time>.txt.
 
 Folders
 -------
