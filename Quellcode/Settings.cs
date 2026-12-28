@@ -75,9 +75,13 @@ namespace WindowGrid
     /// </summary>
     internal sealed class Settings
     {
-        public int Columns = 12;
-        public int Rows = 8;
-        public int Gap = 8;
+        // Standardraster (ab 1.121 deutlich feiner, vorher 12 × 8 mit Abstand 8): auf 16:9 mit Taskleiste quadratische Felder
+        // (Full HD bei 125 %: 25,6 × 25,5 Einheiten, 4K bei 175 %: 36,6 × 37,1), Spalten glatt durch 2, 3 und 4 teilbar.
+        // Gespeicherte Werte bleiben unverändert
+        public const int DefaultColumns = 60, DefaultRows = 32, DefaultGap = 0;
+        public int Columns = DefaultColumns;
+        public int Rows = DefaultRows;
+        public int Gap = DefaultGap;
         public int Dim = 35;
         public bool UseSystemAccent = true;
         public Color CustomColor = Color.FromArgb(0, 151, 167);
@@ -551,7 +555,7 @@ namespace WindowGrid
                     {
                         Columns = Math.Max(1, Math.Min(100, int.Parse(mx.Groups[1].Value)));
                         Rows = Math.Max(1, Math.Min(100, int.Parse(my.Groups[1].Value)));
-                        if (Columns > 24 || Rows > 24) Gap = 0;
+                        Gap = Columns > 24 || Rows > 24 ? 0 : 8; // grobes altes Raster behält den Abstand
                     }
                     Match mc = Rx.Match(json, "\"ColorStart\"\\s*:\\s*\"#([0-9A-Fa-f]{8})\"");
                     if (mc.Success)

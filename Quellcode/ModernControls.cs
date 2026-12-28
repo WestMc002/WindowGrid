@@ -233,6 +233,8 @@ namespace WindowGrid
     /// <summary>
     /// Zahleneingabe mit − und + (Mausrad und Pfeiltasten funktionieren auch). Ab 1.101 lassen sich die Ziffern auch direkt
     /// tippen: Enter, Tab oder ein Klick woanders übernimmt (auf Minimum/Maximum begrenzt), Esc verwirft die Eingabe.
+    /// Ab 1.121 sichtbar: Ein Klick auf die Zahl oder Tab markiert sie, die erste Ziffer ersetzt sie; unter der Maus ist
+    /// die Mitte leicht hervorgehoben.
     /// </summary>
     internal sealed class Stepper : ModernControl
     {
@@ -240,6 +242,7 @@ namespace WindowGrid
         private string _typed; // gerade getippte Ziffern (null = keine Eingabe)
         private int _min;
         private int _max = 100;
+        private bool _selected; // Zahl markiert: die erste Ziffer ersetzt sie (nur mit Fokus sichtbar)
         private int _hoverPart; // -1 minus, 0 mitte, 1 plus
         private readonly Timer _repeat;
         private int _repeatDir;
@@ -305,6 +308,8 @@ namespace WindowGrid
             if (e.Button == MouseButtons.Left)
             {
                 int p = PartAt(e.X);
+                _selected = p == 0;
+                Invalidate();
                 if (p != 0)
                 {
                     Commit();
@@ -374,7 +379,8 @@ namespace WindowGrid
             }
             else if (e.KeyChar == '\b')
             {
-                if (_typed == null) _typed = _value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                // markiert: ganze Zahl löschen, sonst die letzte Ziffer
+                if (_typed == null) _typed = _selected ? "" : _value.ToString(System.Globalization.CultureInfo.InvariantCulture);
                 _typed = _typed.Length > 0 ? _typed.Substring(0, _typed.Length - 1) : "";
                 Invalidate();
                 e.Handled = true;
@@ -382,9 +388,17 @@ namespace WindowGrid
             base.OnKeyPress(e);
         }
 
+        protected override void OnGotFocus(EventArgs e)
+        {
+            // mit Tab angesprungen: Zahl markieren; bei einem Klick entscheidet OnMouseDown (nicht bei − und +)
+            if (MouseButtons == MouseButtons.None) _selected = true;
+            base.OnGotFocus(e);
+        }
+
         protected override void OnLostFocus(EventArgs e)
         {
             Commit();
+            _selected = false;
             base.OnLostFocus(e);
         }
 
@@ -417,12 +431,30 @@ namespace WindowGrid
             DrawButton(g, new RectangleF(3f * sc, 3f * sc, btn - 6f * sc, Height - 6f * sc), false, _hoverPart == -1 && Hover, _value <= _min, p, sc);
             DrawButton(g, new RectangleF(Width - btn + 3f * sc, 3f * sc, btn - 6f * sc, Height - 6f * sc), true, _hoverPart == 1 && Hover, _value >= _max, p, sc);
 
-            string text = (_typed ?? _value.ToString()) + (string.IsNullOrEmpty(Suffix) ? "" : " " + Suffix);
+            if (Hover && Enabled && _hoverPart == 0 && _typed == null)
+            {
+                // unter der Maus: die Zahl ist ein Eingabefeld
+                using (GraphicsPath path = Theme.RoundRect(new RectangleF(btn, 3f * sc, Width - 2 * btn, Height - 6f * sc), 4f * sc))
+                using (SolidBrush b = new SolidBrush(p.Hover)) g.FillPath(b, path);
+            }
+
+            string digits = _typed ?? _value.ToString();
+            string text = digits + (string.IsNullOrEmpty(Suffix) ? "" : " " + Suffix);
             using (Font f = Theme.UiFont(14f * sc, FontStyle.Bold))
             using (SolidBrush b = new SolidBrush(p.Text))
             using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
             {
                 RectangleF area = new RectangleF(btn, 0, Width - 2 * btn, Height);
+                if (_selected && _typed == null && Focused && Enabled)
+                {
+                    // Zahl markiert (ohne Einheit)
+                    float tw = g.MeasureString(digits, f, PointF.Empty, StringFormat.GenericTypographic).Width;
+                    float full = g.MeasureString(text, f, PointF.Empty, StringFormat.GenericTypographic).Width;
+                    float h = f.GetHeight(g);
+                    RectangleF mark = new RectangleF(area.X + (area.Width - full) / 2f - 3f * sc, (Height - h) / 2f, tw + 6f * sc, h);
+                    using (GraphicsPath path = Theme.RoundRect(mark, 3f * sc))
+                    using (SolidBrush m = new SolidBrush(Theme.WithAlpha(Theme.Accent, 90))) g.FillPath(m, path);
+                }
                 g.DrawString(text, f, b, area, sf);
                 if (_typed != null)
                 {
@@ -1008,9 +1040,9 @@ namespace WindowGrid
     /// <summary>Kleine Vorschau eines Monitors mit Raster und Beispiel-Fenstern.</summary>
     internal sealed class GridPreview : Control
     {
-        public int Columns = 12;
-        public int Rows = 8;
-        public int Gap = 8;
+        public int Columns = Settings.DefaultColumns;
+        public int Rows = Settings.DefaultRows;
+        public int Gap = Settings.DefaultGap;
         public int Dim = 35;
         public Color Accent = Color.Teal;
         public float UiScale = 1f;

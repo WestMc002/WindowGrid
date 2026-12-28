@@ -42,7 +42,8 @@ Finer/coarser grid with the mouse wheel
 With the grid visible, turn the mouse wheel:
   up   -> finer grid (twice as many cells, up to 4 times)
   down -> coarser grid (half as many cells, down to 1/16)
-Example with 12 x 8: 3 x 2, 6 x 4, 12 x 8, 24 x 16 ... The next time you drag,
+Example with 60 x 32: 15 x 8, 30 x 16, 60 x 32, 100 x 64; there are never more than
+100 columns or rows. The next time you drag,
 the grid starts again with the configured size.
 
 Quick zones 1–9
@@ -218,14 +219,14 @@ rests on it briefly. At the bottom of the navigation: "Tools" (About, manual,
 error log, export/import, defaults) and "Exit" (exits WindowGrid completely).
 Changes on all pages only take effect after "Save" at the bottom right – nothing
 is lost when switching pages.
-Number fields: change them with − and +, the mouse wheel or the arrow keys – or type
-the number directly. Enter, Tab or a click elsewhere applies it, Esc discards it.
+Number fields: change them with − and +, the mouse wheel or the arrow keys – or click
+the number and type the new one. Enter, Tab or a click elsewhere applies it, Esc discards it.
 The window can be dragged larger and maximized; the pages then get taller and lists
 (e.g. Exceptions) show more entries. Size, "maximized" and the screen are remembered;
 the window opens centered on the screen it was last on.
 
-- Columns / Rows    : grid size (1 to 100)
-- Gap               : space between the windows and to the screen edge (px)
+- Columns / Rows    : grid size (1 to 100, default 60 x 32)
+- Gap               : space between the windows and to the screen edge (px, default 0)
 - Controls          : freely assign the keys for "Resize", "Move" and "Center",
                       edit quick zones 1–9
                       (click the key field, press the desired key) and turn them on/off;
@@ -278,12 +279,15 @@ Exit WindowGrid from the tray menu, then double-click Erstellen.bat. It
   3. compiles with the C# compiler included in Windows (.NET Framework 4.x),
      first as WindowGrid.neu.exe – if there are errors, the old EXE is kept,
   4. moves the previous EXE to Backup\WindowGrid v<old version>,
-  5. asks whether to create the screenshots for GitHub again
-     (no answer within 10 seconds = no, see below),
+  5. asks for "1 Nur Testbau" (test build only) or "2 Release" (no answer within
+     10 seconds = 1); a release creates the signed package in the folder Release,
   6. starts the new WindowGrid,
-  7. backs up the complete project to Backup\WindowGrid v<version>.
-The compiler messages are in Erstellen.log. With the parameter /nopause the
-window closes at the end without a key press.
+  7. backs up the complete project to Backup\WindowGrid v<version>,
+  8. for a release, starts the test VM, which creates the screenshots and runs the
+     checks.
+The compiler messages are in Erstellen.log. The window closes after 10 seconds; if
+there are errors or notes, it stays open. With the parameter /nopause it is always
+a test build, and the window closes immediately.
 
 Screenshots for GitHub
 ----------------------

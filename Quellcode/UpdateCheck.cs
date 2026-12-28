@@ -810,59 +810,21 @@ namespace WindowGrid
 
         /// <summary>
         /// Datei, Ordner oder Adresse mit dem Standardprogramm öffnen. Läuft WindowGrid mit Administratorrechten, übernimmt das
-        /// die Windows-Oberfläche: Editor, Explorer oder Browser bekommen nur deren normale Rechte (Regel vom 23.12.2026, ab
-        /// 1.115). Geht dieser Weg nicht, wird nichts geöffnet und der Grund gemeldet; läuft nur die Wartezeit ab, kann sich
-        /// das Ziel noch öffnen, das ist kein Fehler (Regel vom 26.12.2026, ab 1.120; Vorlagen RDP Pilot 1.88, Ui.Open, und
-        /// Dock Pilot 1.111, StartAsDesktop; bis 1.119 ersatzweise explorer.exe mit Administratorrechten). Mit
-        /// Administratorrechten wirft die Methode keine Ausnahme.
+        /// die Windows-Oberfläche: Editor, Explorer oder Browser bekommen nur deren normale Rechte (ab 1.115; ab 1.121 über die
+        /// gemeinsame Vorlage ShellOpen.cs). Dann kehrt die Methode sofort zurück, meldet Fehler selbst und wirft keine Ausnahme.
+        /// folder gibt der Aufrufer vor: Das Ziel wird mit Administratorrechten vorher nicht abgefragt.
         /// </summary>
-        public static void OpenNormal(string target)
+        public static void OpenNormal(string target, bool folder = false)
         {
             if (!Autostart.IsElevated)
             {
                 using (Process.Start(new ProcessStartInfo(target) { UseShellExecute = true })) { }
                 return;
             }
-            string problem;
-            try
-            {
-                bool otherUser;
-                // AlwaysElevated: System ohne normale Rechte (Benutzerkontensteuerung aus, eingebauter Administrator)
-                if (ShellIsNormal(out otherUser) || AlwaysElevated)
-                {
-                    string file = target;
-                    // Ordner mit \ am Ende: sonst könnte Windows eine gleichnamige EXE daneben starten
-                    if (Directory.Exists(file) && !file.EndsWith("\\", StringComparison.Ordinal)) file += "\\";
-                    AllowSetForegroundWindow(-1); // das neue Fenster darf nach vorne
-                    ShellExecuteAsDesktop(file, "", Environment.GetFolderPath(Environment.SpecialFolder.Windows));
-                    return;
-                }
-                problem = otherUser
-                    ? L.T("WindowGrid läuft unter einem anderen Benutzerkonto als die Windows-Oberfläche.")
-                    : L.T("Die Windows-Oberfläche läuft nicht nachweislich mit normalen Rechten.");
-                // Protokoll immer deutsch
-                Log.Write("Öffnen", otherUser
-                    ? "Nicht geöffnet – die Windows-Oberfläche gehört einem anderen Benutzerkonto."
-                    : "Nicht geöffnet – die Windows-Oberfläche läuft nicht nachweislich mit normalen Rechten.");
-            }
-            catch (TimeoutException ex)
-            {
-                Log.Write("Öffnen", ex);
-                MessageBox.Show(L.F("Windows hat noch nicht geantwortet. Vielleicht öffnet sich Folgendes noch:\n{0}\n\nBitte kurz warten, bevor es erneut versucht wird.", target),
-                    AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-            catch (Exception ex)
-            {
-                Log.Write("Öffnen", ex);
-                problem = ex.GetBaseException().Message;
-            }
-            MessageBox.Show(L.F("WindowGrid läuft mit Administratorrechten und hat Folgendes nicht geöffnet:\n{0}\n\nGrund: {1}\n\nBitte selbst öffnen oder WindowGrid normal starten.", target, problem),
-                AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            // Ordner mit \ am Ende: sonst könnte Windows eine gleichnamige EXE daneben starten
+            string file = folder && !target.EndsWith("\\", StringComparison.Ordinal) ? target + "\\" : target;
+            ShellOpen.AsNormalUser(file, "", target);
         }
-
-        [DllImport("user32.dll")]
-        private static extern bool AllowSetForegroundWindow(int processId);
 
         /// <summary>
         /// Programm über den Explorer der Windows-Oberfläche starten (läuft dann mit dessen Rechten, also normal):
@@ -996,8 +958,8 @@ namespace WindowGrid
                 if (proc == IntPtr.Zero) return false;
                 if (!OpenProcessToken(proc, 0x0008, out token)) { token = IntPtr.Zero; return false; } // TOKEN_QUERY
                 int elevated, len;
-                if (!GetTokenInformation(token, 20, out elevated, 4, out len) || elevated != 0) return false; // TokenElevation
-                // Benutzer-SID der Oberfläche (TokenUser) mit dem eigenen Konto vergleichen
+                // zuerst das Konto (ab 1.121): Benutzer-SID der Oberfläche (TokenUser) mit dem eigenen Konto vergleichen. Sonst
+                // gälte die Oberfläche eines anderen Administrators in AlwaysElevated als „keine normalen Rechte“
                 bool same = false;
                 try
                 {
@@ -1015,7 +977,8 @@ namespace WindowGrid
                 }
                 catch { same = false; }
                 if (!same) { otherUser = true; return false; }
-                return true;
+                // dann die Rechte (TokenElevation)
+                return GetTokenInformation(token, 20, out elevated, 4, out len) && elevated == 0;
             }
             catch { return false; }
             finally

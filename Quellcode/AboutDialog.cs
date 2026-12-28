@@ -165,12 +165,12 @@ namespace WindowGrid
 
             // ---------- Knöpfe ----------
             DialogButton manual = new DialogButton(L.T("Anleitung"), MenuHelper.Document, false, k, this);
-            manual.Click += delegate { Open(AppInfo.ManualPath, true); };
+            manual.Click += delegate { Open(AppInfo.ManualPath, false); };
             // Der Ordner „Backup“ entsteht nur beim Bauen; ohne ihn öffnet der Knopf den Programmordner und heißt auch so (ab 1.117)
             string backupDir = Path.Combine(AppInfo.ExeDirectory, "Backup");
             bool hasBackups = !Demo.Active && Directory.Exists(backupDir);
             DialogButton backups = new DialogButton(hasBackups ? L.T("Sicherungen") : L.T("Programmordner"), MenuHelper.Folder, false, k, this);
-            backups.Click += delegate { Open(hasBackups && Directory.Exists(backupDir) ? backupDir : AppInfo.ExeDirectory, false); };
+            backups.Click += delegate { Open(hasBackups && Directory.Exists(backupDir) ? backupDir : AppInfo.ExeDirectory, true); };
             _close = new DialogButton(L.T("Schließen"), '\0', true, k, this);
             _close.Click += delegate { Close(); };
             // Jeder Knopf so breit wie sein Text, mindestens 120 (setzt DialogButton), 10 Abstand. Alle gleich breit wie der
@@ -413,15 +413,15 @@ namespace WindowGrid
         internal Color TextColorUi { get { return _text; } }
         internal Color MutedColorUi { get { return _muted; } }
 
-        private static void Open(string path, bool notepadFallback)
+        private static void Open(string path, bool folder)
         {
             try
             {
-                Updater.OpenNormal(path); // auch als Administrator nur mit normalen Rechten
+                Updater.OpenNormal(path, folder); // auch als Administrator nur mit normalen Rechten
             }
             catch
             {
-                if (notepadFallback && !Autostart.IsElevated)
+                if (!folder && !Autostart.IsElevated)
                 {
                     // Systemprogramme nur über den festen Pfad starten, nie über den Suchpfad
                     string notepad = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.System), "notepad.exe");

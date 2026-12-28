@@ -153,18 +153,19 @@ namespace WindowGrid
             int cells, rows;
             if (centered)
             {
-                // 6 × 4 Felder genau in der Mitte: links/rechts und oben/unten gleich viele Felder frei
-                Rectangle s = geo.Selection(0, 0, 5, 3);
+                // halber Bildschirm genau in der Mitte: links/rechts und oben/unten gleich viele Felder frei
+                cells = geo.Columns / 2; rows = geo.Rows / 2;
+                Rectangle s = geo.Selection(0, 0, cells - 1, rows - 1);
                 int half2 = geo.Gap / 2, half = geo.Gap - geo.Gap / 2;
                 int left = geo.Xs[0] + half2, right = geo.Xs[geo.Columns] - half;
                 int top = geo.Ys[0] + half2, bottom = geo.Ys[geo.Rows] - half;
                 sel = new Rectangle(left + (right - left - s.Width) / 2, top + (bottom - top - s.Height) / 2, s.Width, s.Height);
-                cells = 6; rows = 4;
             }
             else
             {
-                sel = geo.Selection(2, 1, 6, 4);
-                cells = 5; rows = 4;
+                int c0 = geo.Columns / 6, r0 = geo.Rows / 8;
+                cells = geo.Columns * 5 / 12; rows = geo.Rows / 2;
+                sel = geo.Selection(c0, r0, c0 + cells - 1, r0 + rows - 1);
             }
 
             Bitmap bmp = new Bitmap(DeskW, DeskH, PixelFormat.Format32bppArgb);
