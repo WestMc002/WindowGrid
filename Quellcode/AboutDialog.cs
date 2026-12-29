@@ -381,7 +381,8 @@ namespace WindowGrid
                 moreText = st.More ?? "";
                 more.Visible = moreText.Length > 0;
                 bool available = st.Kind == UpdateKind.Available;
-                bool canInstall = available && !Demo.Active && Updater.CanInstall();
+                // auch als Administrator (ab 1.123): InstallInteractive fragt nach und startet mit normalen Rechten neu
+                bool canInstall = available && !Demo.Active && (Updater.CanInstall() || Updater.OnlyElevationBlocks());
                 install.Visible = canInstall;
                 page.Visible = available && !canInstall;
                 check.Visible = !available;

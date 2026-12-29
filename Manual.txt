@@ -281,9 +281,8 @@ Exit WindowGrid from the tray menu, then double-click Erstellen.bat. It
   4. moves the previous EXE to Backup\WindowGrid v<old version>,
   5. asks for "1 Nur Testbau" (test build only) or "2 Release" (no answer within
      10 seconds = 1); a release creates the signed package in the folder Release,
-  6. starts the new WindowGrid,
-  7. backs up the complete project to Backup\WindowGrid v<version>,
-  8. for a release, starts the test VM, which creates the screenshots and runs the
+  6. backs up the complete project to Backup\WindowGrid v<version>,
+  7. for a release, starts the test VM, which creates the screenshots and runs the
      checks.
 The compiler messages are in Erstellen.log. The window closes after 10 seconds; if
 there are errors or notes, it stays open. With the parameter /nopause it is always

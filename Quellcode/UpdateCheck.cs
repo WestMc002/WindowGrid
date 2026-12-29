@@ -558,8 +558,9 @@ namespace WindowGrid
         /// legt vor dem Start einen Kanal (Named Pipe, nur eine Verbindung, nur das eigene Benutzerkonto) mit einer
         /// einmaligen Kennung an. Die neue Instanz verbindet sich, prüft, dass der Kanal von dieser Instanz (Prozess-ID und
         /// dieselbe EXE) stammt, übernimmt den Auftrag und bestätigt ihn (AcceptRestart). Diese Instanz prüft ihrerseits,
-        /// dass die Gegenseite dieselbe EXE ist, und meldet nur nach der Bestätigung Erfolg (höchstens 10 s); dann beendet
-        /// sich der Aufrufer. Bis 1.88 genügte irgendeine neue Instanz derselben EXE (Prozesssuche), und „--aktualisieren“
+        /// dass die Gegenseite dieselbe EXE ist, quittiert die Bestätigung mit „DANKE“ (ab 1.122) und meldet erst danach
+        /// Erfolg (höchstens 10 s); dann beendet sich der Aufrufer. Ohne diese Quittung installiert die neue Instanz nichts.
+        /// Bis 1.88 genügte irgendeine neue Instanz derselben EXE (Prozesssuche), und „--aktualisieren“
         /// installierte auch ohne Auftrag. Die neue Instanz wartet danach auf das bestätigte Ende dieser Instanz
         /// (WaitForOldInstance) und die Einzelinstanz-Sperre und installiert dann ohne weitere Rückfrage.
         /// Ab 1.90 (Vorgabe vom 07.12.2026, Referenz: Dock Pilot 1.97) nennt der Auftrag die Version und die Prüfsumme aus
@@ -617,7 +618,12 @@ namespace WindowGrid
         // Zeile 1 (alte → neue Instanz): „<RestartOrder> <Kennung> <Prozess-ID der alten Instanz> <Version> <SHA-256>“
         //   (ab 1.90: Version und SHA-256 aus dem signierten Manifest des zugestimmten Release)
         // Zeile 2 (neue → alte Instanz): „OK <Kennung>“
-        private const string RestartOrder = "WINDOWGRID-UPDATEAUFTRAG-2";
+        // Zeile 3 (alte → neue Instanz): „DANKE <Kennung>“ (ab 1.122, Vorgabe vom 29.12.2026). Erst damit gilt der Auftrag auf
+        //   beiden Seiten als übernommen: Die alte Instanz hat das „OK“ geprüft und beendet sich, die neue darf installieren.
+        //   Fehlt die Zeile oder ist sie falsch, installiert die neue Instanz nichts. Ersetzt WaitForPipeDrain, das ohne Frist
+        //   wartete und nur zeigte, dass die Gegenseite gelesen hat, nicht, dass sie die Antwort angenommen hat.
+        private const string RestartOrder = "WINDOWGRID-UPDATEAUFTRAG-3";
+        private const int ThanksTimeout = 5000; // so lange wartet die neue Instanz höchstens auf „DANKE“ (ms)
 
         /// <summary>Version im Auftrag: 2 bis 4 Zahlen mit Punkten, höchstens 32 Zeichen.</summary>
         private static bool IsOrderVersion(string v)
@@ -655,8 +661,8 @@ namespace WindowGrid
         }
 
         /// <summary>
-        /// Alte Instanz: auf die neue warten, prüfen, dass sie dieselbe EXE ist, Auftrag senden, Bestätigung lesen.
-        /// null = übernommen, sonst der Grund (für das Protokoll).
+        /// Alte Instanz: auf die neue warten, prüfen, dass sie dieselbe EXE ist, Auftrag senden, Bestätigung lesen und mit
+        /// „DANKE“ quittieren. null = übernommen, sonst der Grund (für das Protokoll).
         /// </summary>
         private static string HandOverRestart(NamedPipeServerStream pipe, string token, int self, string version, string sha256, int timeout)
         {
@@ -671,15 +677,19 @@ namespace WindowGrid
             if (!IsThisExe((int)client))
                 return "Verbindung von einem anderen Programm (Prozess-ID " + client.ToString(CultureInfo.InvariantCulture) + ")";
             string order = RestartOrder + " " + token + " " + self.ToString(CultureInfo.InvariantCulture) + " " + version + " " + sha256;
-            string answer = PipeExchange(pipe, order, true, Math.Max(1000, timeout - (int)timer.ElapsedMilliseconds), null);
+            string answer = PipeExchange(pipe, order, Math.Max(1000, timeout - (int)timer.ElapsedMilliseconds));
             if (answer == null) return "keine Bestätigung des Updateauftrags";
             if (answer != "OK " + token) return "unerwartete Antwort der neuen Instanz";
+            // Danach schließt der Aufrufer den Kanal nur (kein Disconnect): Die Zeile bleibt für die neue Instanz lesbar,
+            // Disconnect würde sie verwerfen, wenn sie noch nicht gelesen ist
+            if (!PipeSend(pipe, "DANKE " + token, 2000)) return "Quittung an die neue Instanz nicht zugestellt";
             return null;
         }
 
         /// <summary>
         /// Neue Instanz nach „--aktualisieren &lt;Prozess-ID&gt; &lt;Kennung&gt;“: den Auftrag über den Kanal der alten Instanz
-        /// übernehmen und bestätigen. Nur wenn das gelingt, wird ohne Rückfrage installiert. Geprüft wird, dass der Kanal
+        /// übernehmen, bestätigen und auf die Quittung „DANKE“ warten (ab 1.122, höchstens 5 s). Nur wenn das alles gelingt,
+        /// wird ohne Rückfrage installiert. Geprüft wird, dass der Kanal
         /// von genau der übergebenen Prozess-ID stammt, dass dieser Prozess dieselbe EXE ist und dass der Auftrag Kennung
         /// und Prozess-ID enthält. oldStart = Startzeit der alten Instanz, gelesen vor der Bestätigung (solange sie
         /// sicher noch läuft), für WaitForOldInstance. version/sha256 (ab 1.90): das zugestimmte Release; installiert wird
@@ -695,7 +705,10 @@ namespace WindowGrid
             if (oldPid <= 0 || oldPid == Process.GetCurrentProcess().Id) return "ohne gültige Prozess-ID der alten Instanz";
             try
             {
-                using (NamedPipeClientStream pipe = new NamedPipeClientStream(".", RestartPipeName(token), PipeDirection.InOut, PipeOptions.None))
+                // Asynchronous: Schließen bricht ein laufendes Lesen ab (PipeStep). Identification: Die Gegenseite darf nur
+                // feststellen, welches Benutzerkonto verbunden ist, nicht mit dessen Rechten handeln
+                using (NamedPipeClientStream pipe = new NamedPipeClientStream(".", RestartPipeName(token), PipeDirection.InOut,
+                    PipeOptions.Asynchronous, TokenImpersonationLevel.Identification))
                 {
                     try { pipe.Connect(5000); }
                     catch (TimeoutException) { return "kein Updateauftrag der alten Instanz vorhanden"; }
@@ -708,15 +721,13 @@ namespace WindowGrid
                     long start = ProcessStartTime(oldPid);
                     if (start <= 0) return "Startzeit der alten Instanz nicht lesbar";
                     string head = RestartOrder + " " + token + " " + oldPid.ToString(CultureInfo.InvariantCulture) + " ";
-                    Predicate<string> valid = delegate (string line)
-                    {
-                        if (line == null || !line.StartsWith(head, StringComparison.Ordinal)) return false;
-                        string[] rest = line.Substring(head.Length).Split(' ');
-                        return rest.Length == 2 && IsOrderVersion(rest[0]) && IsOrderSha(rest[1]);
-                    };
-                    string reply = PipeExchange(pipe, "OK " + token, false, 5000, valid);
-                    if (!valid(reply)) return "Updateauftrag nicht übernommen";
-                    string[] parts = reply.Substring(head.Length).Split(' ');
+                    string order = PipeExchange(pipe, null, 5000);
+                    if (order == null) return "kein Updateauftrag erhalten";
+                    string[] parts = order.StartsWith(head, StringComparison.Ordinal) ? order.Substring(head.Length).Split(' ') : new string[0];
+                    if (parts.Length != 2 || !IsOrderVersion(parts[0]) || !IsOrderSha(parts[1])) return "Updateauftrag ungültig";
+                    string thanks = PipeExchange(pipe, "OK " + token, ThanksTimeout);
+                    if (thanks == null) return "keine Quittung der alten Instanz";
+                    if (thanks != "DANKE " + token) return "unerwartete Quittung der alten Instanz";
                     oldStart = start;
                     version = parts[0];
                     sha256 = parts[1].ToLowerInvariant();
@@ -727,35 +738,47 @@ namespace WindowGrid
         }
 
         /// <summary>
-        /// Eine Zeile austauschen, mit Zeitlimit (danach schließt der Aufrufer den Kanal, das bricht das Lesen ab).
-        /// sendFirst = true: send schicken, dann eine Zeile lesen und liefern. sendFirst = false: eine Zeile lesen; nur wenn
-        /// accept sie annimmt, send schicken und warten, bis die Gegenseite sie gelesen hat. Liefert die gelesene Zeile
-        /// oder null.
+        /// Ein Schritt über den Kanal: send schicken (falls angegeben) und eine Zeile lesen. Liefert die Zeile oder null, wenn
+        /// innerhalb von timeout Millisekunden keine kam oder die Gegenseite geschlossen hat.
         /// </summary>
-        private static string PipeExchange(PipeStream pipe, string send, bool sendFirst, int timeout, Predicate<string> accept)
+        private static string PipeExchange(PipeStream pipe, string send, int timeout)
+        {
+            return PipeStep(pipe, delegate ()
+            {
+                if (send != null) WritePipeLine(pipe, send);
+                return ReadPipeLine(pipe);
+            }, timeout);
+        }
+
+        /// <summary>Eine Zeile schicken, ohne auf eine Antwort zu warten; false, wenn die Gegenseite geschlossen hat.</summary>
+        private static bool PipeSend(PipeStream pipe, string send, int timeout)
+        {
+            return PipeStep(pipe, delegate () { WritePipeLine(pipe, send); return send; }, timeout) != null;
+        }
+
+        /// <summary>
+        /// Höchstens timeout Millisekunden auf einen Schritt warten (ab 1.122, Muster FlatOut 2 Controller, Starthelfer.MitFrist).
+        /// Läuft die Frist ab, wird der Kanal sofort geschlossen: Das bricht ein noch laufendes Lesen oder Schreiben ab (dafür
+        /// öffnen ihn beide Seiten mit PipeOptions.Asynchronous), nichts bleibt im Hintergrund hängen. Danach ist er nicht mehr
+        /// benutzbar. Liefert das Ergebnis des Schritts, null bei Fristablauf oder Fehler.
+        /// </summary>
+        private static string PipeStep(PipeStream pipe, Func<string> step, int timeout)
         {
             Task<string> t = Task.Run(delegate ()
             {
-                try
-                {
-                    byte[] data = Encoding.ASCII.GetBytes(send + "\n");
-                    if (sendFirst)
-                    {
-                        pipe.Write(data, 0, data.Length);
-                        pipe.Flush();
-                        return ReadPipeLine(pipe);
-                    }
-                    string line = ReadPipeLine(pipe);
-                    if (line == null || accept == null || !accept(line)) return line;
-                    pipe.Write(data, 0, data.Length);
-                    pipe.Flush();
-                    pipe.WaitForPipeDrain();
-                    return line;
-                }
-                catch (Exception) { return null; }
+                try { return step(); }
+                catch (Exception) { return null; } // Gegenseite beendet oder Kanal nach Fristablauf geschlossen
             });
-            try { return t.Wait(timeout) ? t.Result : null; }
-            catch (Exception) { return null; }
+            if (t.Wait(timeout)) return t.Result;
+            pipe.Dispose();
+            return null;
+        }
+
+        private static void WritePipeLine(Stream s, string line)
+        {
+            byte[] data = Encoding.ASCII.GetBytes(line + "\n");
+            s.Write(data, 0, data.Length);
+            s.Flush();
         }
 
         /// <summary>Eine Zeile (ASCII, ohne Zeilenende, höchstens 200 Zeichen) lesen; null bei Ende oder zu lang.
