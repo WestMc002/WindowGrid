@@ -379,6 +379,7 @@ namespace WindowGrid
             // "Automatisch aktualisieren" nur bedienbar, wenn "Automatisch prüfen" an ist
             _autoInstallLabel = autoInstallLabel;
             _updateCheck.CheckedChanged += delegate { SyncAutoInstall(); };
+            _autoInstall.CheckedChanged += delegate { if (_autoInstall.Checked) _autoInstallTurnedOn = true; };
 
             // Karte „Fenster“ (Regel „Fenstergröße und -position“): Größe des Einstellungsfensters zurücksetzen
             Card window = MakeCard(_pages[6], L.T("Fenster"), new Rectangle(cardX, updates.Bottom + S(16), cardW, r0 + rh + S(10)));
@@ -882,6 +883,7 @@ namespace WindowGrid
             _edit.LastSelection = _original.LastSelection;
             _edit.SnapBarOriginal = _original.SnapBarOriginal;
             _edit.LastUpdateCheck = _original.LastUpdateCheck;
+            _edit.UpdateDeclined = _original.UpdateDeclined;
             _edit.KeepOldTask = _original.KeepOldTask; // Rückfrage zur alten Aufgabe beim Start
             _edit.Paused = _original.Paused;           // wird im Tray-Menü eingestellt
             _edit.FirstRun = _original.FirstRun;
@@ -986,6 +988,9 @@ namespace WindowGrid
         [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         private static extern int SetWindowTheme(IntPtr hwnd, string appName, string idList);
 
+        /// <summary>„Automatisch aktualisieren“ wurde seit dem letzten Speichern eingeschaltet (auch nach Aus und wieder Ein).</summary>
+        private bool _autoInstallTurnedOn;
+
         /// <summary>"Automatisch aktualisieren" nur bedienbar, wenn "Automatisch prüfen" an ist.</summary>
         private void SyncAutoInstall()
         {
@@ -1034,6 +1039,7 @@ namespace WindowGrid
             }
             _updateCheck.Checked = _edit.UpdateCheck;
             _autoInstall.Checked = !Demo.Active && _edit.AutoInstall;
+            if (includeAutostart) _autoInstallTurnedOn = false; // beim Öffnen geladen, nicht vom Benutzer eingeschaltet
             SyncAutoInstall();
             _zones.Load(_edit.Zones, _edit.Layouts);
             _layoutsEd.Load();
@@ -1108,6 +1114,8 @@ namespace WindowGrid
             ReadValues();
             // Die letzte Auswahl merkt sich WindowGrid laufend – nicht mit dem Stand beim Öffnen überschreiben
             SyncRuntimeFields();
+            // bewusst wieder eingeschaltet: eine abgelehnte Version darf wieder von selbst installiert werden
+            if (_edit.AutoInstall && _autoInstallTurnedOn) _edit.UpdateDeclined = "";
             // "Mit Windows starten" nur übernehmen, wenn es auf der Seite umgeschaltet wurde; das Tray-Menü schaltet sofort
             // um, und ein späteres Speichern darf das nicht überschreiben (globale Vorgabe)
             bool autoWanted = _autostart.Checked;
@@ -1120,6 +1128,7 @@ namespace WindowGrid
                 return;
             }
             _original.CopyFrom(_edit);
+            _autoInstallTurnedOn = false;
 
             // Autostart (nur HKCU\...\Run, ohne Adminrechte)
             if (autoChanged && Autostart.IsEnabled != autoWanted && !Autostart.Set(autoWanted))

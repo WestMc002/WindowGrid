@@ -39,7 +39,7 @@ The screenshots show the German interface; the program also comes in English and
 - Works on **multiple monitors** and with **per-monitor DPI scaling**
 - **Tray icon** with a Windows 11 style menu, light/dark mode and Windows accent color
 - **Autostart** without administrator rights; when you drag a window of an elevated program, WindowGrid offers to restart with administrator rights each time, or use “Restart as administrator” in the tray menu
-- **Updates:** checks GitHub for a new version shortly after every start and updates itself with one click or, optionally, automatically when idle (updates are signed and only installed with a valid signature) – settings are kept
+- **Updates:** checks GitHub for a new version shortly after every start and updates itself with one click or, optionally, automatically when idle (updates are signed and only installed with a valid signature; a failed automatic update is not repeated until the next program start) – settings are kept
 - **Export/import** of the settings, e.g. for a second PC
 - **No installation:** extract and start – settings are stored in `%LOCALAPPDATA%\WindowGrid\WindowGrid.ini`
 
@@ -62,7 +62,7 @@ Run `Erstellen.bat` in the project folder. It
 - compiles with the C# compiler of .NET Framework 4 (no other software needed),
 - assigns the version number automatically (Major.Minor.Year.MonthDay),
 - keeps the previous EXE and backs up the project to `Backup`,
-- starts the new WindowGrid.
+- finally asks for “1 Nur Testbau” (test build only) or “2 Release” (no answer within 10 seconds = 1). “2 Release” also creates the signed package and starts a test VM; this only works with the publisher's signing key, for your own build “1 Nur Testbau” is enough.
 
 ## Screenshots
 

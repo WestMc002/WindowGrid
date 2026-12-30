@@ -37,7 +37,7 @@ Fenster beim Ziehen per Raster anordnen – ein moderner Nachbau der bekannten W
 - Funktioniert mit **mehreren Monitoren** und **unterschiedlicher Skalierung je Monitor**
 - **Tray-Symbol** mit Menü im Windows-11-Stil, Hell/Dunkel und Windows-Akzentfarbe
 - **Autostart** ohne Administratorrechte; zieht man ein Fenster eines Programms mit Adminrechten, bietet WindowGrid jedes Mal an, mit Adminrechten neu zu starten, alternativ über „Mit Administratorrechten neu starten“ im Tray-Menü
-- **Updates:** sieht kurz nach jedem Start auf GitHub nach einer neuen Version und aktualisiert sich auf Klick oder auf Wunsch automatisch im Leerlauf (Updates sind signiert und werden nur mit gültiger Signatur installiert) – die Einstellungen bleiben erhalten
+- **Updates:** sieht kurz nach jedem Start auf GitHub nach einer neuen Version und aktualisiert sich auf Klick oder auf Wunsch automatisch im Leerlauf (Updates sind signiert und werden nur mit gültiger Signatur installiert; ein gescheitertes automatisches Update wird erst nach dem nächsten Programmstart wiederholt) – die Einstellungen bleiben erhalten
 - **Export/Import** der Einstellungen, z. B. für einen zweiten Rechner
 - **Ohne Installation:** entpacken und starten – die Einstellungen liegen in `%LOCALAPPDATA%\WindowGrid\WindowGrid.ini`
 
@@ -60,7 +60,7 @@ Tipp für Windows 11: die Andocklayouts am oberen Bildschirmrand ausschalten (Ei
 - kompiliert mit dem C#-Compiler des .NET Framework 4 (keine weitere Software nötig),
 - vergibt die Versionsnummer automatisch (Haupt.Neben.Jahr.MonatTag),
 - bewahrt die bisherige EXE auf und sichert das Projekt unter `Backup`,
-- startet das neue WindowGrid.
+- fragt am Ende nach „1 Nur Testbau“ oder „2 Release“ (ohne Antwort nach 10 Sekunden 1). „2 Release“ erstellt zusätzlich das signierte Paket und startet eine Test-VM; das geht nur mit dem Signaturschlüssel des Herausgebers, zum Selbstkompilieren reicht „1 Nur Testbau“.
 
 ## Screenshots
 

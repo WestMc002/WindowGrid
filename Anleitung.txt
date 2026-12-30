@@ -193,6 +193,11 @@ ohne Rückfrage installiert – aber erst, wenn WindowGrid gerade nicht beschäf
 sonst wird es alle 5 Minuten erneut versucht. WindowGrid startet danach von selbst neu,
 im Infobereich bzw. mit offenem Einstellungsfenster, wenn es vorher offen war. Liegt
 WindowGrid unter "Programme", fragt Windows bei jedem Update nach Administratorrechten.
+Scheitert ein Update, versucht WindowGrid es erst nach dem nächsten Programmstart wieder
+von selbst. Wird die Abfrage nach Administratorrechten abgelehnt, installiert WindowGrid
+diese Version nicht mehr von selbst, sondern erst wieder eine neuere oder wenn
+"Automatisch aktualisieren" aus- und wieder eingeschaltet wird. "Jetzt aktualisieren"
+geht immer.
 Übertragen wird nur die Programmversion (von GitHub verlangt), keine persönlichen Daten.
 
 Tray-Symbol (unten rechts neben der Uhr)

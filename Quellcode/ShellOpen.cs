@@ -14,7 +14,7 @@ namespace WindowGrid
 {
     /// <summary>
     /// Öffnen, wenn WindowGrid als Administrator läuft (Regel „Dateien, Ordner und Links als Administrator öffnen“ vom
-    /// 26.12.2026, ergänzt 28.12.2026; ab 1.121, gemeinsame Vorlage ShellOpen.cs aus Profil Pilot 1.46: ohne Warten im UI-Thread
+    /// 26.12.2026, ergänzt 28. und 30.12.2026; ab 1.121, gemeinsame Vorlage ShellOpen.cs aus Profil Pilot, Stand 30.12.2026: ohne Warten im UI-Thread
     /// und mit Prüfung des tatsächlich benutzten Desktop-Prozesses): Die Windows-Oberfläche öffnet das Ziel, nachdem geprüft ist, dass sie selbst mit normalen Rechten im eigenen Benutzerkonto läuft. Editor, Explorer oder Browser
     /// bekommen so nur normale Rechte.
     /// </summary>
@@ -58,6 +58,7 @@ namespace WindowGrid
                 if (await Task.WhenAny(work, Task.Delay(WaitMs)) != work)
                 {
                     timeout = true;
+                    Log.Write("Öffnen", "Noch keine Antwort von Windows, Ausgang offen: " + target); // einmal je Anfrage, vor dem Hinweis
                     Pending[target] = true;
                     ShowWaiting(target);
                 }
@@ -65,10 +66,15 @@ namespace WindowGrid
             }
             catch (Exception ex) { problem = ex.GetBaseException().Message; }
             Pending.Remove(target);
-            if (problem == null) return;
+            // jeder Ausgang außer dem sofort geglückten steht auch im Protokoll (ab 30.12.2026, Wunsch des Nutzers)
+            if (problem == null)
+            {
+                if (timeout) Log.Write("Öffnen", "Windows hat verspätet geantwortet, geöffnet: " + target);
+                return;
+            }
+            Log.Write("Öffnen", (timeout ? "Verspätet nicht geöffnet: " : "Nicht geöffnet: ") + target + " – " + problem);
             // lange nach dem Klick kein Fenster mehr aufmachen, der Hinweis kam schon
-            if (timeout) Log.Write("Öffnen", "Verspätet nicht geöffnet: " + target + " – " + problem);
-            else Show(L.F("WindowGrid läuft mit Administratorrechten und hat Folgendes nicht geöffnet:\n{0}\n\nGrund: {1}\n\nBitte selbst öffnen oder WindowGrid normal starten.", target, problem), MessageBoxIcon.Warning);
+            if (!timeout) Show(L.F("WindowGrid läuft mit Administratorrechten und hat Folgendes nicht geöffnet:\n{0}\n\nGrund: {1}\n\nBitte selbst öffnen oder WindowGrid normal starten.", target, problem), MessageBoxIcon.Warning);
         }
 
         private static void ShowWaiting(string target)

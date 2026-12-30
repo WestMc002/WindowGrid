@@ -114,6 +114,9 @@ namespace WindowGrid
         public bool UpdateCheck = true;           // kurz nach jedem Start (und alle 6 Stunden) auf GitHub nach neuen Versionen sehen
         public bool AutoInstall = false;          // neue Version ohne Rückfrage installieren, sobald WindowGrid nicht beschäftigt ist
         public string LastUpdateCheck = "";       // Zeitpunkt der letzten erfolgreichen Prüfung (UTC, ISO 8601)
+        // Administratorrechte beim automatischen Update abgelehnt: diese Version nicht mehr von selbst installieren (ab 1.126,
+        // Updater.AutoAllowed). Nur lokal: nicht im Export, zählt nicht als ungespeicherte Änderung.
+        public string UpdateDeclined = "";
         public bool ZoneHotkeys = true;           // Strg+Win+Alt+1–9 setzt das aktive Fenster auf die Schnellzone
         public string Excluded = "";              // Programme ohne Raster: Prozessnamen ohne .exe, mit Semikolon getrennt
         public List<MonitorGrid> Monitors = new List<MonitorGrid>(); // eigenes Raster je Monitor (sonst Spalten/Zeilen)
@@ -149,7 +152,7 @@ namespace WindowGrid
             foreach (ZoneLayout l in o.Layouts) Layouts.Add(l.Clone());
             LastSelection = o.LastSelection;
             Paused = o.Paused; FirstRun = o.FirstRun;
-            UpdateCheck = o.UpdateCheck; LastUpdateCheck = o.LastUpdateCheck; AutoInstall = o.AutoInstall;
+            UpdateCheck = o.UpdateCheck; LastUpdateCheck = o.LastUpdateCheck; AutoInstall = o.AutoInstall; UpdateDeclined = o.UpdateDeclined ?? "";
             ZoneHotkeys = o.ZoneHotkeys;
             NavPinned = o.NavPinned;
             CopyWindowFrom(o);
@@ -520,6 +523,8 @@ namespace WindowGrid
                 s.AutoInstall = GetBool(values, "AutomatischAktualisieren", s.AutoInstall);
                 string lastCheck;
                 if (values.TryGetValue("LetzteUpdatePruefung", out lastCheck)) s.LastUpdateCheck = lastCheck.Trim();
+                string declined;
+                if (values.TryGetValue("UpdateAbgelehnt", out declined)) s.UpdateDeclined = declined.Trim();
                 s.ZoneHotkeys = GetBool(values, "SchnellzonenTasten", s.ZoneHotkeys);
                 string excluded;
                 if (values.TryGetValue("Ausnahmen", out excluded)) s.Excluded = NormalizeExcluded(excluded);
@@ -614,7 +619,7 @@ namespace WindowGrid
             return ToIni(true);
         }
 
-        /// <summary>Inhalt der WindowGrid.ini; ohne <paramref name="window"/> fehlen die Fensterangaben (Export, Vergleich).</summary>
+        /// <summary>Inhalt der WindowGrid.ini; ohne <paramref name="window"/> fehlen die Fensterangaben und das abgelehnte Update (Export, Vergleich).</summary>
         public string ToIni(bool window)
         {
             StringBuilder sb = new StringBuilder();
@@ -670,6 +675,8 @@ namespace WindowGrid
                 sb.AppendLine("FensterMehrHoehe=" + WindowExtraHeight);
                 sb.AppendLine("FensterMaximiert=" + B(WindowMaximized));
                 sb.AppendLine("FensterBildschirm=" + (WindowScreen ?? "").Replace("\r", "").Replace("\n", ""));
+                sb.AppendLine("; Version, für die beim automatischen Update die Administratorrechte abgelehnt wurden (leer = keine)");
+                sb.AppendLine("UpdateAbgelehnt=" + (UpdateDeclined ?? "").Replace("\r", "").Replace("\n", ""));
             }
             sb.AppendLine("; Strg+Win+Alt+1 bis 9 setzt das aktive Fenster ohne Maus auf die Schnellzone (1 = ja)");
             sb.AppendLine("SchnellzonenTasten=" + B(ZoneHotkeys));

@@ -559,7 +559,9 @@ namespace WindowGrid
         /// einmaligen Kennung an. Die neue Instanz verbindet sich, prüft, dass der Kanal von dieser Instanz (Prozess-ID und
         /// dieselbe EXE) stammt, übernimmt den Auftrag und bestätigt ihn (AcceptRestart). Diese Instanz prüft ihrerseits,
         /// dass die Gegenseite dieselbe EXE ist, quittiert die Bestätigung mit „DANKE“ (ab 1.122) und meldet erst danach
-        /// Erfolg (höchstens 10 s); dann beendet sich der Aufrufer. Ohne diese Quittung installiert die neue Instanz nichts.
+        /// Erfolg; dann beendet sich der Aufrufer. Ohne diese Quittung installiert die neue Instanz nichts. Dauer: meist wenige
+        /// Sekunden, im ungünstigsten Fall rund 23 s – Start über den Explorer bis 15 s (ShellExecuteAsDesktop), Verbindung der
+        /// neuen Instanz bis 5 s, „OK“ noch mindestens 1 s, „DANKE“ bis 2 s (HandOverRestart). So lange wartet der Aufrufer.
         /// Bis 1.88 genügte irgendeine neue Instanz derselben EXE (Prozesssuche), und „--aktualisieren“
         /// installierte auch ohne Auftrag. Die neue Instanz wartet danach auf das bestätigte Ende dieser Instanz
         /// (WaitForOldInstance) und die Einzelinstanz-Sperre und installiert dann ohne weitere Rückfrage.
@@ -599,7 +601,8 @@ namespace WindowGrid
                 {
                     Stopwatch timer = Stopwatch.StartNew();
                     ShellExecuteAsDesktop(exe, args, Path.GetDirectoryName(exe));
-                    // Auftrag übergeben und Bestätigung abwarten (zusammen mit dem Start höchstens 10 s, mindestens 5 s)
+                    // Auftrag übergeben und Bestätigung abwarten: Frist für Verbindung und „OK“ 10 s ab dem Start, nach einem
+                    // langsamen Start (bis 15 s) aber mindestens 5 s; „DANKE“ kommt mit eigener Frist dazu. Zusammen höchstens rund 23 s
                     string problem = HandOverRestart(pipe, token, self, release.Version, release.Sha256.ToLowerInvariant(),
                         Math.Max(5000, 10000 - (int)timer.ElapsedMilliseconds));
                     if (problem == null)
@@ -1446,8 +1449,10 @@ namespace WindowGrid
             catch (System.ComponentModel.Win32Exception ex)
             {
                 WriteStartFile(startFile, "ABBRUCH");
-                if (ex.NativeErrorCode == 1223) throw new Exception(restore ? L.T("Wiederherstellung abgebrochen (Administratorrechte nicht erteilt).") : L.T("Update abgebrochen (Administratorrechte nicht erteilt)."));
-                throw;
+                if (ex.NativeErrorCode != 1223) throw;
+                Exception declined = new Exception(restore ? L.T("Wiederherstellung abgebrochen (Administratorrechte nicht erteilt).") : L.T("Update abgebrochen (Administratorrechte nicht erteilt)."));
+                declined.Data[AdminDeclinedKey] = true; // für InstallSilently
+                throw declined;
             }
             catch { WriteStartFile(startFile, "ABBRUCH"); throw; }
             int id = 0;
@@ -2090,9 +2095,54 @@ namespace WindowGrid
             });
         }
 
+        // ------------------------------------------------------------------ Automatisch aktualisieren: nicht im Kreis (ab 1.126)
+        // Regel vom 30.12.2026 (Globale Richtlinien, Updates, „Automatisch aktualisieren“), Vorlage für die anderen Programme.
+        // Zum Übernehmen: 1. diesen Abschnitt, AdminDeclinedKey in StartElevated und den Fehlerzweig in InstallSilently;
+        // 2. Settings.UpdateDeclined (nur lokal, nicht im Export); 3. im Hauptteil (hier TrayContext) AutoAllowed vor jedem
+        // automatischen Update fragen, AdminDeclined speichern und BlockAuto aufrufen: nach „--nach-update“ ohne „OK“, nach einem
+        // Updateauftrag ohne Installation und wenn RestartUnelevated scheitert; 4. beim Speichern der Einstellungen
+        // UpdateDeclined leeren, wenn „Automatisch aktualisieren“ wieder eingeschaltet wurde.
+
+        private const string AdminDeclinedKey = "AdminAbgelehnt";
+
+        /// <summary>
+        /// Ein Update ist gescheitert: bis zum nächsten eigenen Programmstart nichts mehr von selbst installieren, sonst startet
+        /// sich das Programm im Kreis neu. Gilt nur für diesen Prozess und nicht für „Jetzt aktualisieren“ von Hand. Nicht
+        /// aufrufen, wenn das Update nur verschoben ist, weil das Programm beschäftigt ist.
+        /// </summary>
+        public static void BlockAuto() { _autoBlocked = true; }
+
+        private static bool _autoBlocked; // nur UI-Thread
+
+        /// <summary>
+        /// Beim automatischen Update wurde die Abfrage nach Administratorrechten abgelehnt (im UI-Thread). Übergibt die Version
+        /// dieses Auftrags, Available kann inzwischen eine andere sein. Der Empfänger speichert sie (Settings.UpdateDeclined).
+        /// </summary>
+        public static Action<string> AdminDeclined;
+
+        /// <summary>
+        /// Darf die verfügbare Version von selbst installiert werden? Nein nach einem gescheiterten Update (BlockAuto) und
+        /// solange sie nicht neuer ist als die Version, für die der Benutzer die Administratorrechte abgelehnt hat.
+        /// </summary>
+        public static bool AutoAllowed(Settings s)
+        {
+            ReleaseInfo r = Available;
+            return !_autoBlocked && r != null && !IsDeclined(r.Version, s.UpdateDeclined);
+        }
+
+        /// <summary>true, wenn <paramref name="version"/> nicht neuer ist als die abgelehnte (Vergleich Haupt.Neben).</summary>
+        internal static bool IsDeclined(string version, string declined)
+        {
+            Version v, d;
+            if (!Version.TryParse(declined, out d)) return false; // nichts abgelehnt
+            if (!Version.TryParse(version, out v)) return true;
+            return v.Major < d.Major || v.Major == d.Major && v.Minor <= d.Minor;
+        }
+
         /// <summary>
         /// Automatisch aktualisieren: ohne Rückfrage herunterladen und installieren (nur mit ZIP, nicht im Projektordner).
-        /// Fehler ohne Meldung: Die Hinweise bleiben, die Kurzmeldung steht mit „Details“ im Info-Fenster.
+        /// Fehler ohne Meldung: Die Hinweise bleiben, die Kurzmeldung steht mit „Details“ im Info-Fenster. Danach versucht es
+        /// dieser Prozess nicht noch einmal von selbst (BlockAuto bzw. AdminDeclined).
         /// </summary>
         public static void InstallSilently(Control invoker, bool tray) { InstallSilently(invoker, tray, null); }
 
@@ -2113,6 +2163,9 @@ namespace WindowGrid
                         if (error != null)
                         {
                             _installError = (error.Data["Detail"] as string) ?? error.Message;
+                            // abgelehnt: genau diese Version merken (hebt sich mit einer neueren oder dem Schalter auf), sonst sperren
+                            if (error.Data.Contains(AdminDeclinedKey) && AdminDeclined != null) AdminDeclined(release.Version);
+                            else BlockAuto();
                             if (failed != null) failed(error.Message);
                             return;
                         }

@@ -124,6 +124,11 @@ namespace WindowGrid
             if (afterUpdate)
             {
                 string result = Updater.LastResult(Program.UpdateAttempt);
+                if (result == null || !result.StartsWith("OK ", StringComparison.Ordinal))
+                {
+                    Updater.BlockAuto(); // sonst käme derselbe Versuch gleich wieder (Neustart im Kreis)
+                    if (result == null) Log.Write("Update", "Kein Ergebnis des Updates gefunden.");
+                }
                 // kurze, verständliche Meldung; der technische Text steht im Fehlerprotokoll
                 if (result != null && result.StartsWith("OK "))
                     _tray.ShowBalloonTip(6000, L.T("WindowGrid aktualisiert"), L.F("Version {0} ist installiert.", AppInfo.ShortVersion(result.Substring(2).Trim())), ToolTipIcon.Info);
@@ -145,6 +150,11 @@ namespace WindowGrid
             AboutDialog.StartInstall = delegate
             {
                 _invoker.BeginInvoke((MethodInvoker)delegate { Updater.InstallInteractive(VisibleForm, _invoker, null); });
+            };
+            Updater.AdminDeclined = delegate (string version)
+            {
+                _settings.UpdateDeclined = version;
+                _settings.Save();
             };
             Updater.AvailableChanged += delegate { NotifyUpdate(); };
             Updater.ExitRequested += delegate { ExitApp(); };
@@ -198,6 +208,7 @@ namespace WindowGrid
                             AppInfo.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                     });
                 });
+            if (Program.OldInstanceUnclear) Updater.BlockAuto(); // Updateauftrag ohne Installation, wie EndInstallOrder
             if (Program.OldInstanceUnclear && !Demo.Active)
                 _invoker.BeginInvoke((MethodInvoker)delegate
                 {
@@ -211,11 +222,13 @@ namespace WindowGrid
 
         /// <summary>
         /// Updateauftrag aus „--aktualisieren“ beenden, ohne zu installieren: Merker zurücksetzen und den Grund ins
-        /// Fehlerprotokoll schreiben. Danach gilt die normale Update-Prüfung samt „Automatisch aktualisieren“.
+        /// Fehlerprotokoll schreiben. Danach gilt die normale Update-Prüfung; von selbst installiert wird erst wieder nach dem
+        /// nächsten eigenen Programmstart (ab 1.126, Updater.BlockAuto).
         /// </summary>
         private static void EndInstallOrder(string reason)
         {
             if (!Program.InstallNow) return;
+            Updater.BlockAuto();
             Program.InstallNow = false;
             Program.ApprovedVersion = Program.ApprovedSha256 = null;
             Log.Write("Update", "Updateauftrag beendet ohne Installation: " + reason + ".");
@@ -224,11 +237,13 @@ namespace WindowGrid
         /// <summary>
         /// Automatisch aktualisieren (globale Vorgabe): neue Version ohne Rückfrage installieren, wenn der Schalter an ist,
         /// das Release ein ZIP hat und WindowGrid nicht im Projektordner läuft. Beschäftigt (Fenster wird gezogen,
-        /// ungespeicherte Einstellungen, ein Dialog offen) → in 5 Minuten erneut versuchen.
+        /// ungespeicherte Einstellungen, ein Dialog offen) → in 5 Minuten erneut versuchen. Nach einem gescheiterten Update
+        /// oder abgelehnten Administratorrechten nicht von selbst wiederholen (ab 1.126, Updater.AutoAllowed).
         /// </summary>
         private void TryAutoUpdate()
         {
             if (Demo.Active || !_settings.UpdateCheck || !_settings.AutoInstall || Settings.LoadProblem != null) return;
+            if (!Updater.AutoAllowed(_settings)) return;
             // läuft WindowGrid mit Administratorrechten: mit normalen Rechten neu starten und dort installieren
             // (nie nach „--aktualisieren“, damit sich nichts im Kreis startet)
             bool restart = !Program.InstallNow && Updater.OnlyElevationBlocks();
@@ -243,6 +258,7 @@ namespace WindowGrid
             if (restart)
             {
                 if (Updater.RestartUnelevated(VisibleForm == null, Updater.Available)) ExitApp();
+                else Updater.BlockAuto();
                 return;
             }
             Updater.InstallSilently(_invoker, VisibleForm == null);
