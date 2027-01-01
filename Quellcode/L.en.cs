@@ -349,6 +349,7 @@ namespace WindowGrid
                 { "WindowGrid läuft unter einem anderen Benutzerkonto als die Windows-Oberfläche.", "WindowGrid is running under a different user account than the Windows desktop." },
                 { "Die Windows-Oberfläche läuft nicht nachweislich mit normalen Rechten.", "It could not be confirmed that the Windows desktop is running with normal rights." },
                 { "Windows hat noch nicht geantwortet. Vielleicht öffnet sich Folgendes noch:\n{0}\n\nBitte kurz warten, bevor es erneut versucht wird.", "Windows has not responded yet. The following may still open:\n{0}\n\nPlease wait a moment before trying again." },
+                { "Windows antwortet seit längerer Zeit nicht. Deshalb wurde Folgendes nicht geöffnet:\n{0}\n\nBitte im Task-Manager den Windows-Explorer neu starten und es danach erneut versuchen.", "Windows has not been responding for some time. The following was therefore not opened:\n{0}\n\nPlease restart Windows Explorer in Task Manager and then try again." },
                 { "WindowGrid läuft mit Administratorrechten und hat Folgendes nicht geöffnet:\n{0}\n\nGrund: {1}\n\nBitte selbst öffnen oder WindowGrid normal starten.", "WindowGrid is running with administrator rights and did not open the following:\n{0}\n\nReason: {1}\n\nPlease open it yourself or start WindowGrid normally." },
             };
         }

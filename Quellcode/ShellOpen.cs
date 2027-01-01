@@ -14,7 +14,7 @@ namespace WindowGrid
 {
     /// <summary>
     /// Öffnen, wenn WindowGrid als Administrator läuft (Regel „Dateien, Ordner und Links als Administrator öffnen“ vom
-    /// 26.12.2026, ergänzt 28. und 30.12.2026; ab 1.121, gemeinsame Vorlage ShellOpen.cs aus Profil Pilot, Stand 30.12.2026: ohne Warten im UI-Thread
+    /// 26.12.2026, ergänzt 28., 30. und 31.12.2026; ab 1.121, gemeinsame Vorlage ShellOpen.cs aus Profil Pilot, Stand 31.12.2026: ohne Warten im UI-Thread
     /// und mit Prüfung des tatsächlich benutzten Desktop-Prozesses): Die Windows-Oberfläche öffnet das Ziel, nachdem geprüft ist, dass sie selbst mit normalen Rechten im eigenen Benutzerkonto läuft. Editor, Explorer oder Browser
     /// bekommen so nur normale Rechte.
     /// </summary>
@@ -28,6 +28,7 @@ namespace WindowGrid
         private const int WaitMs = 15000;
         /// <summary>Höchstens so viele Anfragen gleichzeitig: Antwortet die Windows-Oberfläche nicht, hängt sonst je Ziel ein eigener Thread.</summary>
         private const int MaxPending = 3;
+        private static bool _stuckLogged; // „alle Plätze hängen“ steht schon im Protokoll (nur UI-Thread)
 
         /// <summary>
         /// Über die Windows-Oberfläche öffnen, im UI-Thread aufrufen. Kehrt sofort zurück: Prüfung und Start laufen auf einem
@@ -46,7 +47,13 @@ namespace WindowGrid
             }
             if (Pending.Count >= MaxPending)
             {
-                foreach (string first in Pending.Keys) { ShowWaiting(first); break; } // nichts Neues starten, das wartende Ziel nennen
+                // nichts Neues starten; solange noch eine Anfrage in der Wartezeit ist, das wartende Ziel nennen
+                if (Pending.ContainsValue(false)) { foreach (string first in Pending.Keys) { ShowWaiting(first); break; } return; }
+                // alle Plätze über der Wartezeit: „kurz warten“ hilft nicht mehr (ab 31.12.2026). Kein Neustart des Programms
+                // anbieten, sonst wäre die Sperre leer und ein hängendes Ziel könnte sich doppelt öffnen
+                if (!_stuckLogged) Log.Write("Öffnen", "Windows antwortet auf " + MaxPending + " Anfragen nicht, nicht geöffnet: " + target);
+                _stuckLogged = true; // einmal, bis wieder ein Platz frei ist
+                Show(L.F("Windows antwortet seit längerer Zeit nicht. Deshalb wurde Folgendes nicht geöffnet:\n{0}\n\nBitte im Task-Manager den Windows-Explorer neu starten und es danach erneut versuchen.", target), MessageBoxIcon.Warning);
                 return;
             }
             Pending[target] = false;
@@ -66,6 +73,7 @@ namespace WindowGrid
             }
             catch (Exception ex) { problem = ex.GetBaseException().Message; }
             Pending.Remove(target);
+            _stuckLogged = false;
             // jeder Ausgang außer dem sofort geglückten steht auch im Protokoll (ab 30.12.2026, Wunsch des Nutzers)
             if (problem == null)
             {
